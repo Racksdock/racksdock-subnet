@@ -16,7 +16,7 @@ from .canary import CanaryScheduler, run_canary
 from .config import ValidatorConfig
 from .inrental import check_instance, probe_lease
 from .platform import PlatformClient
-from .qualify import Sessions, qualify_node
+from .qualify import SessionInterrupted, Sessions, qualify_node
 from .scorer import Params, score_tempo
 from .snapshot import build_inputs, evidence_window
 from .weights import set_weights
@@ -134,7 +134,10 @@ class Verifier:
         try:
             await coro
         except Exception as e:
-            log.exception("task for %s failed: %s", node_id[:16], e)
+            if isinstance(e, SessionInterrupted):
+                log.warning("%s", e)  # the node went away mid-run: nothing is wrong on our side, no traceback
+            else:
+                log.exception("task for %s failed: %s", node_id[:16], e)
             # a session that could not even start (host unreachable, launch refused) must not be retried on the next loop
             # iteration: back the node off like a quarantine retry (seen: 48 error instances in two minutes on a dead host)
             self.last_requal[node_id] = time.time()

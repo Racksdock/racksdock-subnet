@@ -13,6 +13,15 @@ The validator neuron (docs/03, docs/04). It never trusts the platform's verdicts
 
 Modes: `RACKSDOCK_CHAIN=subtensor|mock` (`mock` is a JSON file, for tests and local runs).
 
+## A node that goes away during a qualification
+
+When the SSH connection to the verify instance ends under a check, that check's output is not a result. The suite asks whether the instance still answers on a new connection:
+
+- it does (only the connection broke): the check runs once more and that result counts;
+- it does not (the server is gone, for example a spot server its provider took back): the run ends there as `interrupted`. The check shows as skipped with "connection to the server was lost during this check", the checks after it are not run, **no qualification record is published**, and the node keeps the status it had. It is tried again after `RACKSDOCK_RETRY_QUARANTINED_S` (one hour by default) once its host agent is connected again.
+
+A command that runs out of time, or a server that never accepted the SSH connection, is still a failed check. Closing a session does not wait for a teardown the platform reports as pending because the host is offline.
+
 ## Roles (decided 2026-10-22)
 
 - **Verifier** (`racksdock-validator verify`, `RACKSDOCK_ROLE=verifier`, class `Verifier` in `neuron.py`): operated by the
