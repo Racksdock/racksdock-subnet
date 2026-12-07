@@ -1,6 +1,5 @@
 {
   "name": "b300x8",
-  "production": true,
   "gpu_count": 8,
   "gpu_model": "B300",
   "instance_type": "B300x8",
@@ -23,10 +22,8 @@
     "Q15"
   ],
   "dcgm_level": 3,
-  "power_limit_w": 0,
-  "allowlist_entries": [],
   "fio_dir": "/data",
   "sim_pci_id": "10de:b300",
   "sim_reference_set": "ref_dev_v0",
-  "notes": "Production profile: whole HGX 8xB300 node. power_limit_w 0 defers to the allowlist power profile."
+  "notes": "Whole HGX 8xB300 node. The approved GPU power limit comes from the allowlist entry of the SKU."
 }

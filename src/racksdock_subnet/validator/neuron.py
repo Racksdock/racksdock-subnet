@@ -219,7 +219,7 @@ class Verifier:
 
     async def reclaim_own_instances(self) -> None:
         """A validator restarted mid-session leaves its verify instance live on the node (lease held, VM running). Nobody else
-        may delete it, so delete it ourselves at start; the node's readiness canary then clears the way (seen on the 8x4090 test)."""
+        may delete it, so delete it ourselves at start; the node's readiness canary then clears the way."""
         try:
             mine = await self.platform.instances()
         except Exception as e:

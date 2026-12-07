@@ -53,7 +53,7 @@ class Sessions:
         self._verifiers: dict[int, object] = {}
 
     def verifier_for(self, node: dict):
-        """Evidence verifier expecting the node's own GPU count (nodes of different profiles share one validator)."""
+        """Evidence verifier expecting the GPU count of the node's own profile."""
         from racksdock_subnet.verifier.verifiers import build_verifier
 
         n = node_profile(node).gpu_count

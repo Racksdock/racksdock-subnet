@@ -15,7 +15,7 @@ log = logging.getLogger("racksdock.validator.inrental")
 
 # NVML clocksThrottleReasons bits that mean the GPU is being slowed down by a fault or by the facility: HW slowdown (0x8),
 # SW thermal (0x20), HW thermal (0x40), HW power brake (0x80). NOT 0x4 (SW power cap): every GPU reports it whenever a
-# workload drives it to its power limit; that is normal operation, not a problem (seen as 8 bogus strikes/min on the 8x4090 test).
+# workload drives it to its power limit; that is normal operation, not a problem (counting it gave 8 bogus strikes a minute).
 THROTTLE_MASK = 0x8 | 0x20 | 0x40 | 0x80
 
 

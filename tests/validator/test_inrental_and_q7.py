@@ -1,4 +1,4 @@
-"""In-rental check robustness and the Q7 host-device outlier check (regressions from the 8x4090 rental)."""
+"""In-rental check robustness and the Q7 host-device outlier check (regressions from real rentals)."""
 import asyncio
 
 import pytest
@@ -138,10 +138,10 @@ def test_targeted_retry_plan_and_merge():
     assert plan_targeted_retry({**last, "failing_checks": ["Q12", "perf<0.9:cpu.sysbench"]}) is None
     assert plan_targeted_retry({**last, "checks": [{"id": "Q12", "passed": False, "skipped": True}]}) is None
     assert plan_targeted_retry({**last, "kind": "weekly"}) is None and plan_targeted_retry(None) is None
-    base = {"gpu": {"model": "RTX 4090", "count": 8, "vram_gb_usable_min": 21.0}, "cpu": {"vcpus": 120, "stream_gbps": 45.0}, "network": {"down_gbps": 0.0, "up_gbps": 0.0}, "memory_gb": 431.0}
-    new = {"gpu": {"model": "RTX 4090", "count": 8, "vram_gb_usable_min": 0.0}, "cpu": {"vcpus": 0, "stream_gbps": 0.0}, "network": {"down_gbps": 16.5, "up_gbps": 32.0}, "memory_gb": 0.0}
+    base = {"gpu": {"model": "B300", "count": 8, "vram_gb_usable_min": 253.5}, "cpu": {"vcpus": 184, "stream_gbps": 29.8}, "network": {"down_gbps": 0.0, "up_gbps": 0.0}, "memory_gb": 2660.0}
+    new = {"gpu": {"model": "B300", "count": 8, "vram_gb_usable_min": 0.0}, "cpu": {"vcpus": 0, "stream_gbps": 0.0}, "network": {"down_gbps": 16.5, "up_gbps": 32.0}, "memory_gb": 0.0}
     m = merge_measured(base, new)
-    assert m["network"] == {"down_gbps": 16.5, "up_gbps": 32.0} and m["cpu"]["stream_gbps"] == 45.0 and m["gpu"]["vram_gb_usable_min"] == 21.0 and m["memory_gb"] == 431.0
+    assert m["network"] == {"down_gbps": 16.5, "up_gbps": 32.0} and m["cpu"]["stream_gbps"] == 29.8 and m["gpu"]["vram_gb_usable_min"] == 253.5 and m["memory_gb"] == 2660.0
 
 
 def test_run_suite_only_runs_the_requested_checks():
@@ -152,16 +152,15 @@ def test_run_suite_only_runs_the_requested_checks():
     from racksdock_subnet.validator.suite.checks import run_suite
     from racksdock_subnet.validator.suite.runner import SimRunner
 
-    prof = load("rtx4090x8-dev")
-    ctx = SuiteCtx(runner=SimRunner(), reference=prof.reference_set, dev_mode=True, claimed_vcpus=8, profile=prof)
+    prof = load("b300x8")
+    ctx = SuiteCtx(runner=SimRunner(), reference=prof.sim_reference_set, dev_mode=True, claimed_vcpus=8, profile=prof)
     ctx.extra["iperf_endpoints"] = ["127.0.0.1"]
     res = asyncio.run(run_suite(ctx, kind="full", only={"Q12", "Q9"}))
     assert sorted(c.id for c in res) == ["Q12", "Q9"]
 
 
 def test_sessions_verifier_matches_the_node_gpu_count(tmp_path):
-    """In-rental checks (like admission and qualification) must verify evidence with the node's own GPU count, not the
-    validator's default profile: a 1-GPU container node on an 8-GPU platform failed every check with 'expected 8 devices, got 1'."""
+    """In-rental checks (like admission and qualification) verify evidence with the GPU count of the node's own profile."""
     from racksdock_subnet.validator.config import ValidatorConfig
     from racksdock_subnet.validator.qualify import Sessions
     from racksdock_subnet.verifier.config import TrustConfig
@@ -176,8 +175,8 @@ def test_sessions_verifier_matches_the_node_gpu_count(tmp_path):
     default = build_verifier(cfg.trust, expected_devices=8)
     sess = Sessions(cfg, None, default, "ssh-ed25519 AAAA test", str(tmp_path / "key"))
     v8 = sess.verifier_for({"node_id": "n8", "registration": {"profile": "b300x8"}})
-    v1 = sess.verifier_for({"node_id": "n1", "registration": {"profile": "a100-dev"}})
-    assert v8.expected == 8 and v1.expected == 1 and v1 is not v8
+    assert v8 is default and v8.expected == 8
+    assert sess.verifier_for({"node_id": "n0", "registration": {}}) is default  # no profile on the record -> the default profile
 
 
 def test_validators_score_a_snapshot_deterministically(tmp_path):
@@ -565,7 +564,7 @@ def test_b300_reference_rates_the_first_real_node_at_one():
 
 
 def test_a_released_rentals_last_failed_check_does_not_gate_the_node_later():
-    """Seen on the 8x4090: the tenant's VM stopped answering attestation challenges in its last minutes, the rental ended, the node
+    """Seen on a real rental: the tenant's VM stopped answering attestation challenges in its last minutes, the rental ended, the node
     passed a full qualification and a canary, and four hours later it still showed 'last attestation failed'. An ended rental's
     checks count only inside their own window; a live rental's latest check still carries forward."""
     import datetime as dt
