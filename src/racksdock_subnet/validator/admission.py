@@ -61,7 +61,7 @@ async def admission_test(cfg, platform: PlatformClient, sessions: Sessions, node
             while asyncio.get_running_loop().time() < deadline_t:
                 info = await platform.instance(sess.instance_id)
                 if info["status"] in ("active", "degraded") and info.get("ip"):
-                    ok, _ = await probe(info["ip"], info["ssh_port"]) if cfg.runner != "sim" else (True, None)
+                    ok, _ = await probe(info["ip"], info["ssh_port"])
                     if ok:
                         recovered = True
                         break
@@ -79,7 +79,7 @@ async def admission_test(cfg, platform: PlatformClient, sessions: Sessions, node
     try:
         runner = sessions.runner(sess2)
         try:
-            ctx = Ctx(runner=runner, reference=cfg.reference_set or node_profile(node).reference_set, dev_mode=cfg.trust.dev, claimed_vcpus=0, profile=node_profile(node))
+            ctx = Ctx(runner=runner, reference=cfg.reference_set or node_profile(node).reference_set, claimed_vcpus=0, profile=node_profile(node))
             ctx.extra["iperf_endpoints"] = list(cfg.iperf_endpoints)
             sm = await smoke(ctx)
             same_gpus = set(sess2.boot.gpu_ids) == set(sess.boot.gpu_ids) and sess2.boot.ok

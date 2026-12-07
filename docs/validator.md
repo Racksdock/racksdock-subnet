@@ -3,7 +3,7 @@
 The validator neuron (docs/03, docs/04). It never trusts the platform's verdicts: it re-verifies every boot evidence envelope with its own verifier, measures from inside a VM it rented through the public API, and computes weights from public evidence with a pure, deterministic scorer.
 
 - `platform.py`: HTTP client for the validator endpoints.
-- `suite/`: the qualification suite. `checks.py` defines Q1–Q16 (commands, parser, pass rule); `parsers.py` parses the real tool outputs; `runner.py` runs commands over SSH with the attested host key pinned, or against `SimRunner`, which emits the same formats from a node profile (used by the simulator and tests).
+- `suite/`: the qualification suite. `checks.py` defines Q1–Q16 (commands, parser, pass rule); `parsers.py` parses the real tool outputs; `runner.py` runs commands over SSH with the attested host key pinned.
 - `qualify.py`: rents the node with the `verify` image, verifies the attestation independently, runs the suite, publishes a signed `QualificationRecord`.
 - `admission.py`: the four admission demonstrations (provision, deliver, recover, clean).
 - `canary.py`: Poisson-scheduled idle canaries and post-rental readiness canaries.
@@ -11,7 +11,7 @@ The validator neuron (docs/03, docs/04). It never trusts the platform's verdicts
 - `scorer.py`: `score_tempo(snapshot, params)` — the only scoring implementation; `tests/vectors/` holds test vectors every fork must reproduce.
 - `neuron.py`: the verifier loop. `validator.py`: the validator. `cli.py`: `racksdock-validator verify | run | audit | all-in-one | enroll | qualify | canary | score`.
 
-Modes: `RACKSDOCK_RUNNER=ssh|sim`, `RACKSDOCK_TRUST_MODE=prod|dev`, `RACKSDOCK_CHAIN=subtensor|mock`.
+Modes: `RACKSDOCK_CHAIN=subtensor|mock` (`mock` is a JSON file, for tests and local runs).
 
 ## Roles (decided 2026-10-22)
 
@@ -27,12 +27,12 @@ Modes: `RACKSDOCK_RUNNER=ssh|sim`, `RACKSDOCK_TRUST_MODE=prod|dev`, `RACKSDOCK_C
 - `racksdock-validator audit`: rebuilds the current snapshot from the public endpoints alone and compares it with the signed
   one, then compares its own weights with the platform's recorded round. Any difference is printed; none means the platform's
   snapshot is exactly what its public records say.
-- `racksdock-validator all-in-one` (verify + score in one process) remains for simulations and tests only.
+- `racksdock-validator all-in-one` (verify + score in one process) remains for local runs and tests only.
 
 ## Calibration of a new hardware class
 
 The first real node of a class has no confirmed reference values and its SKU may still be `to_confirm` in the allowlist. Set
 `RACKSDOCK_CALIBRATION_PROFILES=b300x8` on the verifier: for that profile every check still runs and every value is recorded,
-but no reference ratio gates the outcome (`reference_set` in the record reads `calibration:<set>`), and in dev trust mode an
-unconfirmed allowlist entry matches by model name while the record lists the PCI id, board part and VBIOS to confirm. Build the
-real reference set from the record's `spec_measured`, confirm the allowlist entry, remove the profile from the variable.
+but no reference ratio gates the outcome (`reference_set` in the record reads `calibration:<set>`). The SKU check (Q2) still
+needs a confirmed allowlist entry; its record lists the PCI id, board part and VBIOS that were found. Build the real reference
+set from the record's `spec_measured`, confirm the allowlist entry, remove the profile from the variable.

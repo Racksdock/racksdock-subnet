@@ -104,7 +104,7 @@ def parse_nvbandwidth(out: str) -> dict[str, Any]:
 
 def parse_pcie_links(out: str) -> list[dict[str, int]]:
     """nvidia-smi --query-gpu=index,pcie.link.width.current,pcie.link.width.max,pcie.link.gen.current,pcie.link.gen.max (csv,noheader,nounits).
-    Empty for unknown/unsupported output (simulation, old drivers)."""
+    Empty for unknown/unsupported output (old drivers)."""
     links = []
     for line in out.splitlines():
         parts = [x.strip() for x in line.split(",")]

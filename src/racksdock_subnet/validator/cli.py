@@ -64,7 +64,7 @@ def audit():
 
 @app.command("all-in-one")
 def all_in_one():
-    """Verify AND score in one process (the pre-2026-10-22 behaviour): simulations and tests only."""
+    """Verify AND score in one process (the pre-2026-10-22 behaviour). Normal operation is `verify` plus `run`."""
     n = _neuron()
     try:
         asyncio.run(n.run())

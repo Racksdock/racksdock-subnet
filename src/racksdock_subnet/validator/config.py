@@ -15,19 +15,17 @@ class ValidatorConfig:
     hotkey: str = "5Gvalidator"
     netuid: int = 1
     chain_kind: str = "mock"
-    role: str = "all"  # verifier: verify only (the platform's verifier; no wallet, no chain) | all: verify + score in one process (simulations)
+    role: str = "all"  # verifier: verify only (the platform's verifier; no wallet, no chain) | all: verify + score in one process
     chain_file: Path = Path("./chain.json")
     chain_network: str = "finney"
     wallet_name: str = "default"
     wallet_hotkey: str = "default"
     wallet_path: str | None = None
-    runner: str = "ssh"  # ssh | sim
     ssh_user: str = "ubuntu"
-    sim_profile: Path | None = None
     reference_set: str = ""  # empty -> the active profile's reference set
     calibration_profiles: tuple[str, ...] = ()  # profiles whose reference thresholds are not enforced yet (first real nodes): record, never gate
     iperf_endpoints: tuple[str, ...] = ("iperf.racksdock-validator.local",)
-    # cadence (seconds); the simulator shortens these
+    # cadence (seconds)
     canary_mean_interval_s: float = 10800
     canary_deadline_s: float = 600
     inrental_interval_s: float = 600
@@ -50,8 +48,8 @@ class ValidatorConfig:
             platform_url=e("RACKSDOCK_PLATFORM_URL", "http://127.0.0.1:8000"), api_key=e("RACKSDOCK_API_KEY"),
             state_dir=Path(e("RACKSDOCK_STATE_DIR", "~/.racksdock-validator")).expanduser(), hotkey=e("RACKSDOCK_HOTKEY", "5Gvalidator"),
             netuid=int(e("RACKSDOCK_NETUID", "1")), chain_kind=e("RACKSDOCK_CHAIN", "mock"), role=e("RACKSDOCK_ROLE", "all"), chain_file=Path(e("RACKSDOCK_CHAIN_FILE", "./chain.json")),
-            chain_network=e("RACKSDOCK_CHAIN_NETWORK", "finney"), runner=e("RACKSDOCK_RUNNER", "ssh"), ssh_user=e("RACKSDOCK_SSH_USER", "ubuntu"),
-            sim_profile=Path(e("RACKSDOCK_SIM_PROFILE")) if e("RACKSDOCK_SIM_PROFILE") else None, reference_set=e("RACKSDOCK_REFERENCE_SET", ""),
+            chain_network=e("RACKSDOCK_CHAIN_NETWORK", "finney"), ssh_user=e("RACKSDOCK_SSH_USER", "ubuntu"),
+            reference_set=e("RACKSDOCK_REFERENCE_SET", ""),
             calibration_profiles=tuple(x.strip() for x in e("RACKSDOCK_CALIBRATION_PROFILES", "").split(",") if x.strip()),
             iperf_endpoints=tuple(x.strip() for x in e("RACKSDOCK_IPERF_ENDPOINTS", "iperf.racksdock-validator.local").split(",") if x.strip()),
             canary_mean_interval_s=float(e("RACKSDOCK_CANARY_MEAN_S", "10800")), canary_deadline_s=float(e("RACKSDOCK_CANARY_DEADLINE_S", "600")),

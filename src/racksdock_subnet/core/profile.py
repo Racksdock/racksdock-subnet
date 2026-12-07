@@ -26,8 +26,6 @@ class Profile:
     checks: tuple[str, ...]            # qualification checks that run (Q1 attestation always runs)
     dcgm_level: int
     fio_dir: str = "/data"
-    sim_pci_id: str = "10de:b300"
-    sim_reference_set: str = ""        # values the simulated runner emits; empty -> reference_set
     notes: str = ""
 
     @property
@@ -49,7 +47,7 @@ def load(name: str) -> Profile:
     return Profile(
         name=d["name"], gpu_count=int(d["gpu_count"]), gpu_model=d["gpu_model"], instance_type=d["instance_type"], interconnect=d.get("interconnect", "nvlink"),
         reference_set=d["reference_set"], checks=tuple(d["checks"]), dcgm_level=int(d.get("dcgm_level", 3)),
-        fio_dir=d.get("fio_dir", "/data"), sim_pci_id=d.get("sim_pci_id", "10de:b300"), sim_reference_set=d.get("sim_reference_set", ""), notes=d.get("notes", ""),
+        fio_dir=d.get("fio_dir", "/data"), notes=d.get("notes", ""),
     )
 
 

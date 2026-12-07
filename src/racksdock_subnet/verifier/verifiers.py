@@ -1,7 +1,6 @@
 """Verifiers: check an EvidenceBundle against an expected nonce and produce a VerificationResult."""
 from __future__ import annotations
 
-import base64
 import datetime as dt
 import hashlib
 import json
@@ -20,8 +19,6 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from racksdock_subnet.core.identity import gpu_id_from_cert_pem
 from racksdock_subnet.core.profile import current
 from racksdock_subnet.core.schemas import EvidenceBundle, VerificationResult
-
-from .devca import SIM_ARCH, DevCA
 
 PEM_RE = re.compile(rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", re.DOTALL)
 
@@ -76,64 +73,6 @@ def measurements_hash(per_device: list[list[str]]) -> str:
         h.update(",".join(sorted(ms)).encode())
         h.update(b"|")
     return "sha256:" + h.hexdigest()
-
-
-class SimVerifier:
-    """Dev-mode verifier for evidence produced by SimulatedCollector. Never trusted in prod."""
-
-    name = "sim"
-
-    def __init__(self, ca: DevCA, expected_devices: int | None = None):
-        self.ca = ca
-        self.root = x509.load_pem_x509_certificate(ca.root_pem)
-        self.rim = ca.rim()
-        self.expected = expected_devices if expected_devices is not None else current().gpu_count
-
-    def verify(self, bundle: EvidenceBundle, expected_nonce: str) -> VerificationResult:
-        res = VerificationResult(ok=False, verifier=self.name, nonce_ok=True, chain_ok=True, measurements_ok=True, arch_ok=True)
-        if bundle.nonce != expected_nonce:
-            res.nonce_ok = False
-            res.errors.append("bundle nonce != expected nonce")
-        if len(bundle.devices) != self.expected:
-            res.errors.append(f"expected {self.expected} devices, got {len(bundle.devices)}")
-        per_dev_meas: list[list[str]] = []
-        allowed = set(self.rim["measurements"])
-        for d in bundle.devices:
-            chain = split_chain(d.certificate)
-            ok, err = verify_chain(chain, self.root)
-            if not ok:
-                res.chain_ok = False
-                res.errors.append(f"device {d.index}: {err}")
-                continue
-            leaf = chain[0]
-            try:
-                outer = json.loads(base64.b64decode(d.evidence))
-                body_bytes = base64.b64decode(outer["body"])
-                sig = base64.b64decode(outer["sig"])
-                leaf.public_key().verify(sig, body_bytes, ec.ECDSA(hashes.SHA384()))
-                body = json.loads(body_bytes)
-            except (InvalidSignature, ValueError, KeyError) as e:
-                res.chain_ok = False
-                res.errors.append(f"device {d.index}: evidence signature invalid ({type(e).__name__})")
-                continue
-            if body.get("nonce") != expected_nonce or d.nonce != expected_nonce:
-                res.nonce_ok = False
-                res.errors.append(f"device {d.index}: nonce mismatch")
-            if body.get("arch") != SIM_ARCH or d.arch != SIM_ARCH:
-                res.arch_ok = False
-                res.errors.append(f"device {d.index}: arch {body.get('arch')!r}")
-            if not set(body.get("measurements", [])) <= allowed or not body.get("measurements"):
-                res.measurements_ok = False
-                res.errors.append(f"device {d.index}: measurements not in RIM")
-            per_dev_meas.append(list(body.get("measurements", [])))
-            res.gpu_ids.append(gpu_id_from_cert_pem(chain[0].public_bytes(serialization.Encoding.PEM)))
-            res.arch = body.get("arch")
-            res.hwmodel = body.get("hwmodel")
-        if len(set(res.gpu_ids)) != len(res.gpu_ids):
-            res.errors.append("duplicate device identities in bundle")
-        res.measurements_hash = measurements_hash(per_dev_meas) if per_dev_meas else None
-        res.ok = not res.errors and res.nonce_ok and res.chain_ok and res.measurements_ok and res.arch_ok and len(res.gpu_ids) == self.expected
-        return res
 
 
 class NvattestVerifier:
@@ -251,24 +190,10 @@ class NvattestVerifier:
 
 def build_verifier(cfg, expected_devices: int | None = None) -> Verifier:
     """Factory from TrustConfig. expected_devices defaults to the active profile's gpu_count."""
-    if cfg.dev:
-        if cfg.dev_ca_dir is None:
-            raise RuntimeError("RACKSDOCK_DEV_CA_DIR is required in dev trust mode")
-        from pathlib import Path as _P
-
-        missing = [f for f in ("root.pem", "rim.json") if not (_P(cfg.dev_ca_dir) / f).exists()]
-        if missing:
-            raise RuntimeError(f"dev CA incomplete in {cfg.dev_ca_dir} (missing {', '.join(missing)}): copy root.pem, device_ca.pem and rim.json "
-                               f"from the node's /etc/racksdock/devca, or create one with `racksdock-verify devca init {cfg.dev_ca_dir}`")
-        return SimVerifier(DevCA(cfg.dev_ca_dir), expected_devices=expected_devices)
     return NvattestVerifier(binary=cfg.nvattest_bin, remote=cfg.nras_url is not None, nras_url=cfg.nras_url, rim_url=cfg.rim_url, expected_devices=expected_devices)
 
 
-def build_collector(cfg, node_dir: str | Path | None = None):
-    from .collectors import NvattestCliCollector, SimulatedCollector
+def build_collector(cfg):
+    from .collectors import NvattestCliCollector
 
-    if cfg.dev:
-        if cfg.dev_ca_dir is None or node_dir is None:
-            raise RuntimeError("dev collector needs RACKSDOCK_DEV_CA_DIR and a node dir")
-        return SimulatedCollector(DevCA(cfg.dev_ca_dir), node_dir)
     return NvattestCliCollector(binary=cfg.nvattest_bin)

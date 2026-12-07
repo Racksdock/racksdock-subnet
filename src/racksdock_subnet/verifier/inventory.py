@@ -1,10 +1,8 @@
 """GPU inventory (what NVML reports). Used for SKU checks and listing data, never for identity."""
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
-from pathlib import Path
 
 from pydantic import BaseModel
 
@@ -18,11 +16,6 @@ class GpuInventory(BaseModel):
     vbios: str = ""
     memory_total_mib: int = 0
     power_limit_w: float = 0
-
-
-def load_sim_inventory(node_dir: str | Path) -> list[GpuInventory]:
-    data = json.loads((Path(node_dir) / "inventory.json").read_text())
-    return [GpuInventory.model_validate(g) for g in data["gpus"]]
 
 
 def nvidia_smi_inventory(binary: str = "nvidia-smi") -> list[GpuInventory]:
