@@ -14,9 +14,6 @@ EVIDENCE_SOURCES = ("corelib", "nvml")
 class TrustConfig:
     mode: str = TRUST_MODE
     nvattest_bin: str = "nvattest"
-    nras_url: str | None = None
-    rim_url: str | None = None
-    ocsp_url: str | None = None
     evidence_source: str = "corelib"
     gpu_architecture: str = "blackwell"  # passed to nvattest with the corelib source (the only value it accepts today)
 
@@ -31,9 +28,6 @@ class TrustConfig:
         return cls(
             mode=os.environ.get("RACKSDOCK_TRUST_MODE", TRUST_MODE),
             nvattest_bin=os.environ.get("RACKSDOCK_NVATTEST_BIN", "nvattest"),
-            nras_url=os.environ.get("RACKSDOCK_NRAS_URL"),
-            rim_url=os.environ.get("RACKSDOCK_RIM_URL"),
-            ocsp_url=os.environ.get("RACKSDOCK_OCSP_URL"),
             evidence_source=os.environ.get("RACKSDOCK_NVATTEST_EVIDENCE_SOURCE", "corelib"),
             gpu_architecture=os.environ.get("RACKSDOCK_NVATTEST_GPU_ARCH", "blackwell"),
         )
