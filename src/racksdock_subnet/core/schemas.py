@@ -395,7 +395,7 @@ class VmResources(BaseModel):
     gpu_pci: list[str] = Field(default_factory=list)
     nvswitch_pci: list[str] = Field(default_factory=list)
     nvme_pci: list[str] = Field(default_factory=list)
-    # other endpoint functions sharing a GPU's IOMMU group (e.g. a GeForce card's HDMI audio function); passed through with it
+    # other endpoint functions sharing a GPU's IOMMU group; passed through with it (VFIO needs the whole group)
     extra_pci: list[str] = Field(default_factory=list)
     nic_vf_pci: str | None = None
     vcpus: int = 8

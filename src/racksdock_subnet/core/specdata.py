@@ -35,17 +35,8 @@ def reference_set(name: str) -> dict:
 
 
 def approved_gpu_entries(dev_mode: bool = False) -> list[dict]:
-    """Approved SKUs: the global allowlist plus every profile's entries (one platform serves several hardware classes)."""
-    from .profile import available, load
-
-    entries = list(allowlist()["gpus"])
-    seen = {e["pci_device_id"].lower() for e in entries}
-    for name in available():
-        for e in load(name).allowlist_entries:
-            if e["pci_device_id"].lower() not in seen:
-                entries.append(e)
-                seen.add(e["pci_device_id"].lower())
-    return [e for e in entries if dev_mode or not e.get("sim", False)]
+    """Approved SKUs from the allowlist; the simulated SKU counts only in dev trust mode."""
+    return [e for e in allowlist()["gpus"] if dev_mode or not e.get("sim", False)]
 
 
 def is_pci_id_approved(pci_device_id: str, dev_mode: bool = False) -> bool:

@@ -96,7 +96,7 @@ def test_topo_counts_only_gpu_columns():
     legend = "\nLegend:\n\n  X    = Self\n  SYS  = Connection traversing PCIe as well as the SMP interconnect\n  NV#  = Connection traversing a bonded set of # NVLinks\n"
     t = P.parse_topo(header + "".join(rows) + legend, expected_gpus=8)
     assert t == {"gpus": 8, "nvlink_pairs": 56, "non_nvlink_pairs": 0, "full_nvlink": True}
-    # a PCIe-only box (the 8x4090) is still not fully NVLinked
+    # a node whose GPUs are joined over PCIe only is not fully NVLinked
     rows_pcie = [f"GPU{i}    " + "  ".join("X" if j == i else "SYS" for j in range(8)) + "  0-127  0  N/A\n" for i in range(8)]
     assert P.parse_topo(header + "".join(rows_pcie), expected_gpus=8)["full_nvlink"] is False
 

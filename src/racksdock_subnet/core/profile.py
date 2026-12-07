@@ -1,13 +1,13 @@
 """Hardware profile: the one place that says how many GPUs a node has and which checks apply.
 
-Production is `b300x8`. Other profiles exist only for workflow testing on different hardware and are
-selected with RACKSDOCK_PROFILE. Everything that previously assumed eight GPUs reads `current().gpu_count`.
+The subnet has one profile, `b300x8` (a whole HGX 8xB300 node). Code reads the GPU count, the check list and the
+reference set from the profile instead of assuming them.
 """
 from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 
@@ -25,14 +25,10 @@ class Profile:
     reference_set: str
     checks: tuple[str, ...]            # qualification checks that run (Q1 attestation always runs)
     dcgm_level: int
-    power_limit_w: float               # approved GPU power limit; 0 = do not enforce
-    allowlist_entries: tuple[dict, ...]  # extra allowlist entries accepted in dev trust mode
     fio_dir: str = "/data"
     sim_pci_id: str = "10de:b300"
     sim_reference_set: str = ""        # values the simulated runner emits; empty -> reference_set
-    production: bool = False
     notes: str = ""
-    extra: dict = field(default_factory=dict)
 
     @property
     def nccl_gpus(self) -> int:
@@ -53,9 +49,7 @@ def load(name: str) -> Profile:
     return Profile(
         name=d["name"], gpu_count=int(d["gpu_count"]), gpu_model=d["gpu_model"], instance_type=d["instance_type"], interconnect=d.get("interconnect", "nvlink"),
         reference_set=d["reference_set"], checks=tuple(d["checks"]), dcgm_level=int(d.get("dcgm_level", 3)),
-        power_limit_w=float(d.get("power_limit_w", 0)), allowlist_entries=tuple(d.get("allowlist_entries", [])),
-        fio_dir=d.get("fio_dir", "/data"), sim_pci_id=d.get("sim_pci_id", "10de:b300"), sim_reference_set=d.get("sim_reference_set", ""), production=bool(d.get("production", False)), notes=d.get("notes", ""),
-        extra=d.get("extra", {}),
+        fio_dir=d.get("fio_dir", "/data"), sim_pci_id=d.get("sim_pci_id", "10de:b300"), sim_reference_set=d.get("sim_reference_set", ""), notes=d.get("notes", ""),
     )
 
 
@@ -64,8 +58,7 @@ def current() -> Profile:
 
 
 def get(name: str | None) -> Profile:
-    """The profile a node registered with (nodes of several hardware classes share one platform and one validator);
-    the environment's default profile when no name is given."""
+    """The profile a node registered with; the environment's default profile when no name is given."""
     if name and name in available():
         return load(name)
     return current()

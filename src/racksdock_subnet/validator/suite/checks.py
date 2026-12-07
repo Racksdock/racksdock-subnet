@@ -105,8 +105,7 @@ async def q4_dcgm(ctx: Ctx, level: int = 3) -> CheckResult:
         engine_note = None
     if d is None:
         return CheckResult(id="Q4", name="DCGM diagnostics", passed=False, error="unparseable dcgmi output", details={"stdout": r.stdout[:300], "stderr": r.stderr[:300], "engine": engine_note})
-    default_mandatory = {"memory", "pcie", "targetedstress", "memorybandwidth", "diagnostic"} if level >= 3 else ({"memory", "pcie"} if level == 2 else set())
-    mandatory = set(ctx.profile.extra["dcgm_mandatory"]) if "dcgm_mandatory" in ctx.profile.extra else default_mandatory
+    mandatory = {"memory", "pcie", "targetedstress", "memorybandwidth", "diagnostic"} if level >= 3 else ({"memory", "pcie"} if level == 2 else set())
     missing = sorted(m for m in mandatory if not any(m in name for name in d["ran"]))  # e.g. "memory" matches "gpumemory"
     ok = not d["failed"] and not missing
     error = None if ok else (d.get("runtime_error") or ("dcgmi ran no tests" if not d["tests"] else None))
@@ -143,17 +142,16 @@ async def q6_d2d(ctx: Ctx) -> CheckResult:
 
 async def q7_h2d(ctx: Ctx) -> CheckResult:
     """Host->device bandwidth per GPU. No absolute reference (it depends on the PCIe generation of the platform), but every GPU
-    must be within the node's own median: a GPU on a degraded link (x8 riser, bad slot) shows up as an outlier, as on the 8x4090
-    box where GPU 0 ran at half the others. The PCIe link width/generation is read as supporting evidence."""
+    must be within the node's own median: a GPU on a degraded link (x8 riser, bad slot) shows up as an outlier.
+    A link running narrower than the slot allows fails as well."""
     r = await ctx.runner.run("nvbandwidth -t host_to_device_memcpy_ce", timeout=900)
     b = P.parse_nvbandwidth(r.stdout)
     per_gpu = [v for v in (b["matrix"][0] if b["matrix"] else []) if v is not None]
-    extra = getattr(getattr(ctx, "profile", None), "extra", None) or {}
-    outlier_floor = float(extra.get("h2d_outlier_floor", specdata.thresholds()["pair_outlier_floor_of_node_median"]))
+    outlier_floor = float(specdata.thresholds()["pair_outlier_floor_of_node_median"])
     median = sorted(per_gpu)[len(per_gpu) // 2] if per_gpu else 0.0
     slow = [i for i, v in enumerate(per_gpu) if median and v < median * outlier_floor]
     links = P.parse_pcie_links((await ctx.runner.run("nvidia-smi --query-gpu=index,pcie.link.width.current,pcie.link.width.max,pcie.link.gen.current,pcie.link.gen.max --format=csv,noheader,nounits")).stdout)
-    narrow = [lnk["index"] for lnk in links if lnk["width_current"] < lnk["width_max"]] if extra.get("pcie_width_check", True) else []
+    narrow = [lnk["index"] for lnk in links if lnk["width_current"] < lnk["width_max"]]
     ok = not slow and not narrow
     ctx.measured["h2d_gbps_min"] = min(per_gpu) if per_gpu else 0.0
     return CheckResult(id="Q7", name="Host-device bandwidth", passed=ok, details={"aggregate_gbps": b["aggregate_gbps"], "per_gpu_gbps": per_gpu, "median_gbps": median,
@@ -201,24 +199,22 @@ async def q10_ram(ctx: Ctx) -> CheckResult:
 async def q11_nvme(ctx: Ctx, sustained: bool = True) -> CheckResult:
     lb = P.parse_lsblk_json((await ctx.runner.run("lsblk -J -b -o NAME,SIZE,TYPE,MOUNTPOINT")).stdout)
     d = ctx.profile.fio_dir
-    size = int(ctx.profile.extra.get("fio_size_gb", 8))
-    jobs = int(ctx.profile.extra.get("fio_numjobs", 8))
     cmd = (f"mkdir -p {d} 2>/dev/null; test -w {d} || sudo -n chown $(id -u) {d}; rm -f {d}/*.0.* 2>/dev/null; "
            # global --stonewall runs the sections one after another, each in its own group, so group_reporting aggregates only a section's numjobs
-           f"fio --output-format=json --unlink=1 --stonewall --group_reporting --directory={d} --size={size}G --direct=1 --ioengine=libaio "
+           f"fio --output-format=json --unlink=1 --stonewall --group_reporting --directory={d} --size=8G --direct=1 --ioengine=libaio "
            "--name=seqread --rw=read --bs=1M --iodepth=32 --runtime=60 --time_based "
            "--name=seqwrite --rw=write --bs=1M --iodepth=32 --runtime=60 --time_based "
-           f"--name=randread --rw=randread --bs=4k --iodepth=32 --numjobs={jobs} --runtime=60 --time_based "
-           f"--name=randwrite --rw=randwrite --bs=4k --iodepth=32 --numjobs={jobs} --runtime=60 --time_based")
+           "--name=randread --rw=randread --bs=4k --iodepth=32 --numjobs=8 --runtime=60 --time_based "
+           "--name=randwrite --rw=randwrite --bs=4k --iodepth=32 --numjobs=8 --runtime=60 --time_based")
     if sustained:
-        cmd += f" --name=sustained --rw=write --bs=1M --iodepth=32 --runtime={int(ctx.profile.extra.get('fio_sustained_s', 600))} --time_based"
+        cmd += " --name=sustained --rw=write --bs=1M --iodepth=32 --runtime=600 --time_based"
     fr = await ctx.runner.run(cmd, timeout=3600)
     try:
         f = P.parse_fio_json(fr.stdout)
     except ValueError:
         return CheckResult(id="Q11", name="NVMe", passed=False, error="fio produced no JSON", details={"stderr": fr.stderr[-300:], "rc": fr.rc})
     data_tb = sum(d["size_bytes"] for d in lb["devices"] if d["mountpoint"] == ctx.profile.fio_dir) / 1e12
-    if data_tb == 0:  # no dedicated data mount (dev profiles): use the largest block device
+    if data_tb == 0:  # no dedicated data mount: use the largest block device
         data_tb = max((d["size_bytes"] for d in lb["devices"] if d["type"] in ("disk", "crypt")), default=0) / 1e12
     vals = {"nvme.capacity_tb": data_tb, "nvme.seq_read_gbps": f.get("seqread", {}).get("read_bw_gbps", 0), "nvme.seq_write_gbps": f.get("seqwrite", {}).get("write_bw_gbps", 0),
             "nvme.rand_read_kiops": f.get("randread", {}).get("read_iops", 0) / 1000, "nvme.rand_write_kiops": f.get("randwrite", {}).get("write_iops", 0) / 1000}
@@ -278,7 +274,7 @@ async def q12_network(ctx: Ctx, endpoints: list[str] | None = None, seconds: int
 
 
 async def q13_power(ctx: Ctx, minutes: int | None = None) -> CheckResult:
-    minutes = minutes or int(ctx.profile.extra.get("power_minutes", 20))
+    minutes = minutes or 20
     load = (f"(sudo -n docker run -d --rm --name racksdockload --gpus all racksdock/train-bench:pinned --minutes {minutes} >/dev/null 2>&1 "
             "&& echo LOAD=started || echo LOAD=missing); ")
     # one sample every 10 s: CSV power limit + SM clock per GPU, then the PERFORMANCE section for throttle state (field names differ across drivers)
@@ -290,10 +286,8 @@ async def q13_power(ctx: Ctx, minutes: int | None = None) -> CheckResult:
                       if e.get("power_limit_w") and e["pci_device_id"].lower() == str(ctx.extra.get("gpu_pci_id", "")).lower()), 0.0)
     if sku_power:
         approved = sku_power  # the approved SKU's own limit (B300 SXM6 AC: 1100 W)
-    elif ctx.profile.production:
-        approved = specdata.allowlist()["power_profile"].get("sim_gpu_power_limit_w" if ctx.dev_mode else "gpu_power_limit_w") or ctx.ref("power_profile.limit_w")
     else:
-        approved = ctx.profile.power_limit_w  # 0 = not enforced on dev hardware
+        approved = specdata.allowlist()["power_profile"].get("sim_gpu_power_limit_w" if ctx.dev_mode else "gpu_power_limit_w") or ctx.ref("power_profile.limit_w")
     ok = s["min_limit_w"] >= approved - 1 and s["throttled_samples"] == 0 and s["samples"] > 0
     ctx.measured["power_profile.limit_w"] = s["min_limit_w"]
     ctx.extra["power_approved"] = ok
@@ -385,7 +379,7 @@ async def smoke(ctx: Ctx) -> dict[str, Any]:
     else:
         n = {"busbw_1gb": None, "wrong": 0}
     sd = ctx.profile.fio_dir
-    f = P.parse_fio_json((await ctx.runner.run(f"mkdir -p {sd} 2>/dev/null; test -w {sd} || sudo -n chown $(id -u) {sd}; rm -f {sd}/*.0.* 2>/dev/null; fio --output-format=json --unlink=1 --directory={sd} --size={min(2, int(ctx.profile.extra.get('fio_size_gb', 8)))}G --direct=1 --ioengine=libaio --name=seqwrite --rw=write --bs=1M --iodepth=32 --runtime=30 --time_based", timeout=120)).stdout)
+    f = P.parse_fio_json((await ctx.runner.run(f"mkdir -p {sd} 2>/dev/null; test -w {sd} || sudo -n chown $(id -u) {sd}; rm -f {sd}/*.0.* 2>/dev/null; fio --output-format=json --unlink=1 --directory={sd} --size=2G --direct=1 --ioengine=libaio --name=seqwrite --rw=write --bs=1M --iodepth=32 --runtime=30 --time_based", timeout=120)).stdout)
     ep = (ctx.extra.get("iperf_endpoints") or ["iperf.racksdock-validator.local"])[0]
     ip = P.parse_iperf3_json((await ctx.runner.run(f"iperf3 -J -c {ep} -t 10 -P 4 -R", timeout=60)).stdout)
     marker = P.parse_kv_lines((await ctx.runner.run("racksdock-marker check")).stdout)
