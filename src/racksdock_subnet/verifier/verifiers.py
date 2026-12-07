@@ -1,6 +1,8 @@
 """Verifiers: check an EvidenceBundle against an expected nonce and produce a VerificationResult."""
 from __future__ import annotations
 
+import base64
+import binascii
 import datetime as dt
 import hashlib
 import json
@@ -30,8 +32,16 @@ class Verifier(Protocol):
 
 
 def split_chain(pem_chain: str | bytes) -> list[x509.Certificate]:
+    """Certificates of a chain, leaf first. Accepts PEM text, or the base64 of that PEM text: nvattest serialises a device's
+    chain that way (the `certificate` field of its evidence JSON)."""
     data = pem_chain.encode() if isinstance(pem_chain, str) else pem_chain
-    return [x509.load_pem_x509_certificate(m) for m in PEM_RE.findall(data)]
+    found = PEM_RE.findall(data)
+    if not found and data.strip():
+        try:
+            found = PEM_RE.findall(base64.b64decode(data, validate=False))
+        except (binascii.Error, ValueError):
+            found = []
+    return [x509.load_pem_x509_certificate(m) for m in found]
 
 
 def _verify_signed_by(cert: x509.Certificate, issuer: x509.Certificate) -> bool:
@@ -78,17 +88,20 @@ def measurements_hash(per_device: list[list[str]]) -> str:
 class NvattestVerifier:
     """Production verifier using NVIDIA's nvattest CLI on a saved evidence file.
 
-    Command (to confirm against the pinned SDK release):
+    Command (checked against the SDK 2.1.0 source):
       nvattest --format json attest --device gpu --gpu-evidence-source file --gpu-evidence-file <f> --nonce <hex> --verifier local
-    Claim names assumed in the JSON output (to confirm): per-GPU entries carrying
-      "x-nvidia-gpu-arch-check", "measres", "hwmodel", "x-nvidia-gpu-nonce-match" (or "eat_nonce"), and an overall result.
+    The evidence file is a JSON array of {"arch","nonce","evidence","certificate"} (what collect-evidence prints under
+    "evidences"). Output: {"result_code", "result_message", "claims": [per GPU], "detached_eat"}; the exit status is the result
+    code, 0 only when NVIDIA's appraisal policy passed (certificate chain, OCSP, report signature, nonce, RIM measurements).
+    Per-GPU claims read here: "x-nvidia-gpu-arch-check", "measres" ("success"), "x-nvidia-gpu-attestation-report-nonce-match",
+    "eat_nonce", "hwmodel". The local verifier reaches NVIDIA's RIM and OCSP services over https.
     gpu_ids are derived locally from the leaf certificate in each device's certificate chain and do not depend on claim names.
     """
 
     name = "nvattest"
     ARCH_OK_KEYS = ("x-nvidia-gpu-arch-check", "x-nvidia-gpu-arch-check-passed")
     MEAS_KEYS = ("measres", "x-nvidia-gpu-measurements-match")
-    NONCE_KEYS = ("x-nvidia-gpu-nonce-match", "eat_nonce")
+    NONCE_KEYS = ("x-nvidia-gpu-attestation-report-nonce-match", "x-nvidia-gpu-nonce-match", "eat_nonce")
 
     def __init__(self, binary: str = "nvattest", remote: bool = False, nras_url: str | None = None, rim_url: str | None = None,
                  ocsp_url: str | None = None, policy_path: str | None = None, trusted_root_pem: bytes | None = None, expected_devices: int | None = None):
@@ -102,7 +115,8 @@ class NvattestVerifier:
         self.trusted_root = x509.load_pem_x509_certificate(trusted_root_pem) if trusted_root_pem else None
 
     def _write_evidence_file(self, bundle: EvidenceBundle, path: Path) -> None:
-        data = {"evidences": [{"arch": d.arch, "nonce": d.nonce, "evidence": d.evidence, "certificate": d.certificate} for d in bundle.devices]}
+        # the array itself, not the {"evidences": [...]} wrapper that collect-evidence prints: nvattest's file source reads an array
+        data = [{"arch": d.arch, "nonce": d.nonce, "evidence": d.evidence, "certificate": d.certificate} for d in bundle.devices]
         path.write_text(json.dumps(data))
 
     @staticmethod
@@ -136,9 +150,16 @@ class NvattestVerifier:
                 out = {"raw": proc.stdout}
             res.raw_claims = out if isinstance(out, dict) else {"raw": out}
             overall = out.get("result", out.get("attestation_result", out.get("overall_result"))) if isinstance(out, dict) else None
-            overall_ok = proc.returncode == 0 and (overall is None or self._truthy(overall))
-            if proc.returncode != 0:
-                res.errors.append(f"nvattest exit {proc.returncode}: {proc.stderr.strip()[:400]}")
+            # the exit status is nvattest's result code modulo 256, so the code in the JSON is checked as well
+            code = out.get("result_code") if isinstance(out, dict) else None
+            code_ok = code is None or str(code) in ("0", "SUCCESS", "success")
+            overall_ok = proc.returncode == 0 and code_ok and (overall is None or self._truthy(overall))
+            if proc.returncode != 0 or not code_ok:
+                msg = str(out.get("result_message") or "") if isinstance(out, dict) else ""
+                res.errors.append(f"nvattest exit {proc.returncode}, result {code}: {'; '.join(x for x in (msg, proc.stderr.strip()[-400:]) if x)}")
+            elif not isinstance(out, dict) or not isinstance(out.get("claims"), (list, dict)):
+                overall_ok = False
+                res.errors.append("nvattest printed no claims")
             # per-device claims (shape varies by SDK version; be permissive)
             claims_list = []
             if isinstance(out, dict):
@@ -190,10 +211,11 @@ class NvattestVerifier:
 
 def build_verifier(cfg, expected_devices: int | None = None) -> Verifier:
     """Factory from TrustConfig. expected_devices defaults to the active profile's gpu_count."""
-    return NvattestVerifier(binary=cfg.nvattest_bin, remote=cfg.nras_url is not None, nras_url=cfg.nras_url, rim_url=cfg.rim_url, expected_devices=expected_devices)
+    return NvattestVerifier(binary=cfg.nvattest_bin, remote=cfg.nras_url is not None, nras_url=cfg.nras_url, rim_url=cfg.rim_url,
+                            ocsp_url=cfg.ocsp_url, expected_devices=expected_devices)
 
 
 def build_collector(cfg):
     from .collectors import NvattestCliCollector
 
-    return NvattestCliCollector(binary=cfg.nvattest_bin)
+    return NvattestCliCollector(binary=cfg.nvattest_bin, evidence_source=cfg.evidence_source, gpu_architecture=cfg.gpu_architecture)
