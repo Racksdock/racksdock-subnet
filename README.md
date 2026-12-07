@@ -24,3 +24,5 @@ ruff check src tests
 Entry points: `racksdock-validator`, `racksdock-miner`, `racksdock-verify`. Configuration is by environment variables (`RACKSDOCK_PLATFORM_URL`, `RACKSDOCK_CHAIN=mock|subtensor`, `RACKSDOCK_TRUST_MODE=dev|prod`, `RACKSDOCK_RUNNER=ssh|sim`, …); see `docs/validator.md` and `docs/miner.md`.
 
 Design documents live in the workspace `docs/` folder (03 verification protocol, 04 incentive mechanism).
+
+Licence: MIT, see [LICENSE](LICENSE).
