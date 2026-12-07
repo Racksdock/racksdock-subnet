@@ -36,15 +36,10 @@ class Verifier:
             self.ssh_key_path.chmod(0o600)
         self.ssh_pub_line = self.ssh_key.public.ssh_public_line("racksdock-validator")
         self.platform = PlatformClient(cfg.platform_url, cfg.api_key, self.key)
-        if cfg.trust.dev and cfg.trust.dev_ca_dir is not None and not (cfg.trust.dev_ca_dir / "root.pem").exists():
-            from racksdock_subnet.verifier.cli import fetch_devca
-
-            fetch_devca(cfg.platform_url, cfg.trust.dev_ca_dir)  # the platform publishes the simulated root (NVIDIA's role in dev mode)
-            log.warning("dev trust mode: fetched the simulated device CA from %s", cfg.platform_url)
         self.verifier = build_verifier(cfg.trust)
         # the platform's verifier (docs/03 §1): verifies nodes and publishes records, never scores or touches the chain
         self.chain = None if cfg.role == "verifier" else build_chain(cfg.chain_kind, path=cfg.chain_file, netuid=cfg.netuid, network=cfg.chain_network, wallet_name=cfg.wallet_name, wallet_hotkey=cfg.wallet_hotkey, wallet_path=cfg.wallet_path)
-        self.sessions = Sessions(cfg, self.platform, self.verifier, self.ssh_pub_line, str(self.ssh_key_path), poll_s=0.5 if cfg.runner == "sim" else 3.0)
+        self.sessions = Sessions(cfg, self.platform, self.verifier, self.ssh_pub_line, str(self.ssh_key_path), poll_s=3.0)
         self.canaries = CanaryScheduler(cfg.canary_mean_interval_s)
         self.last_inrental: dict[str, float] = {}
         self.last_microbench: dict[str, float] = {}
@@ -239,8 +234,8 @@ class Verifier:
         from racksdock_subnet.core.profile import current as current_profile
 
         prof = current_profile()
-        log.info("%s started: key=%s hotkey=%s platform=%s profile=%s runner=%s trust=%s tempo=%ss canary_mean=%ss inrental=%ss",
-                 "verifier" if self.cfg.role == "verifier" else "all-in-one (verify + score; simulations only)", self.key.public.hex[:12], self.cfg.hotkey, self.cfg.platform_url, prof.name, self.cfg.runner, self.cfg.trust.mode,
+        log.info("%s started: key=%s hotkey=%s platform=%s profile=%s trust=%s tempo=%ss canary_mean=%ss inrental=%ss",
+                 "verifier" if self.cfg.role == "verifier" else "all-in-one (verify + score)", self.key.public.hex[:12], self.cfg.hotkey, self.cfg.platform_url, prof.name, self.cfg.trust.mode,
                  int(self.cfg.tempo_s), int(self.cfg.canary_mean_interval_s), int(self.cfg.inrental_interval_s))
         last_status = 0.0
         while not self._stop.is_set():

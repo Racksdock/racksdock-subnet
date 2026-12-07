@@ -1,115 +1,80 @@
+"""SKU allowlist checks and the trust configuration."""
 import pytest
 
-from racksdock_subnet.core.identity import node_id_from_gpu_ids
 from racksdock_subnet.core.nonce import new_nonce_hex
-from racksdock_subnet.verifier.collectors import SimulatedCollector
-from racksdock_subnet.verifier.devca import DevCA
+from racksdock_subnet.core.schemas import EvidenceBundle
+from racksdock_subnet.verifier.collectors import NvattestCliCollector
+from racksdock_subnet.verifier.config import TrustConfig
+from racksdock_subnet.verifier.inventory import GpuInventory
 from racksdock_subnet.verifier.sku import check_sku
-from racksdock_subnet.verifier.verifiers import SimVerifier
+from racksdock_subnet.verifier.verifiers import NvattestVerifier, build_collector, build_verifier
 
 
-@pytest.fixture(scope="module")
-def ca(tmp_path_factory):
-    return DevCA.create(tmp_path_factory.mktemp("ca"))
+def b300_inventory(n: int = 8) -> list[GpuInventory]:
+    return [GpuInventory(index=i, name="NVIDIA B300", serial=f"16500012{i:02d}", pci_device_id="10de:3182", board_part="692-2G540-0216-000", vbios="97.10.3A.00.01",
+                         memory_total_mib=275 * 1024, power_limit_w=1100.0) for i in range(n)]
 
 
-@pytest.fixture(scope="module")
-def node_dir(ca, tmp_path_factory):
-    return ca.issue_node(tmp_path_factory.mktemp("node"))
-
-
-def test_collect_and_verify_ok(ca, node_dir):
-    nonce = new_nonce_hex()
-    bundle = SimulatedCollector(ca, node_dir).collect(nonce)
-    res = SimVerifier(ca).verify(bundle, nonce)
-    assert res.ok, res.errors
-    assert len(res.gpu_ids) == 8 and len(set(res.gpu_ids)) == 8
-    assert res.arch == "blackwell" and res.hwmodel == "SIM-B300"
-    assert res.measurements_hash.startswith("sha256:")
-
-
-def test_gpu_ids_are_stable_across_collections(ca, node_dir):
-    c = SimulatedCollector(ca, node_dir)
-    n1, n2 = new_nonce_hex(), new_nonce_hex()
-    g1 = SimVerifier(ca).verify(c.collect(n1), n1).gpu_ids
-    g2 = SimVerifier(ca).verify(c.collect(n2), n2).gpu_ids
-    assert sorted(g1) == sorted(g2)
-    assert node_id_from_gpu_ids(g1) == node_id_from_gpu_ids(g2)
-
-
-def test_wrong_nonce_rejected(ca, node_dir):
-    bundle = SimulatedCollector(ca, node_dir).collect(new_nonce_hex())
-    res = SimVerifier(ca).verify(bundle, new_nonce_hex())
-    assert not res.ok and not res.nonce_ok
-
-
-def test_replayed_nonce_inside_evidence_rejected(ca, node_dir):
-    n = new_nonce_hex()
-    bundle = SimulatedCollector(ca, node_dir, tamper={"nonce_override": "00" * 32}).collect(n)
-    res = SimVerifier(ca).verify(bundle, n)
-    assert not res.ok and not res.nonce_ok
-
-
-def test_tampered_signature_rejected(ca, node_dir):
-    n = new_nonce_hex()
-    bundle = SimulatedCollector(ca, node_dir, tamper={"bad_signature": True}).collect(n)
-    res = SimVerifier(ca).verify(bundle, n)
-    assert not res.ok and not res.chain_ok
-
-
-def test_unknown_measurement_rejected(ca, node_dir):
-    n = new_nonce_hex()
-    bundle = SimulatedCollector(ca, node_dir, tamper={"bad_measurement": True}).collect(n)
-    res = SimVerifier(ca).verify(bundle, n)
-    assert not res.ok and not res.measurements_ok
-
-
-def test_wrong_arch_rejected(ca, node_dir):
-    n = new_nonce_hex()
-    bundle = SimulatedCollector(ca, node_dir, tamper={"arch": "hopper"}).collect(n)
-    res = SimVerifier(ca).verify(bundle, n)
-    assert not res.ok and not res.arch_ok
-
-
-def test_foreign_ca_rejected(ca, node_dir, tmp_path):
-    other = DevCA.create(tmp_path / "other")
-    n = new_nonce_hex()
-    bundle = SimulatedCollector(ca, node_dir).collect(n)
-    res = SimVerifier(other).verify(bundle, n)
-    assert not res.ok and not res.chain_ok
-
-
-def test_seven_gpu_node_fails(ca, tmp_path):
-    nd = ca.issue_node(tmp_path / "n7", count=7)
-    n = new_nonce_hex()
-    res = SimVerifier(ca).verify(SimulatedCollector(ca, nd).collect(n), n)
-    assert not res.ok and any("8 devices" in e for e in res.errors)
-
-
-def test_sku_check(ca, node_dir):
-    inv = SimulatedCollector(ca, node_dir).inventory()
-    ok, errors, details = check_sku(inv, dev_mode=True)
+def test_sku_check_accepts_the_approved_b300():
+    ok, errors, details = check_sku(b300_inventory())
     assert ok, errors
-    ok2, errors2, _ = check_sku(inv, dev_mode=False)
-    assert not ok2 and "not in allowlist" in errors2[0]
+    assert details["pci_device_ids"] == ["10de:3182"] and details["board_parts"] == ["692-2G540-0216-000"]
+
+
+def test_sku_check_rejects_what_the_allowlist_does_not_cover():
+    inv = b300_inventory()
+    inv[0].pci_device_id = "10de:2330"
+    ok, errors, _ = check_sku(inv)
+    assert not ok and "not in allowlist" in errors[0]
+    inv = b300_inventory()
     inv[0].memory_total_mib = 100 * 1024
-    ok3, errors3, _ = check_sku(inv, dev_mode=True)
-    assert not ok3 and "below floor" in errors3[0]
+    ok, errors, _ = check_sku(inv)
+    assert not ok and "below floor" in errors[0]
+    inv = b300_inventory()
+    inv[1].board_part = "900-0000-000"
+    ok, errors, _ = check_sku(inv)
+    assert not ok and "board part" in errors[0]
+    inv = b300_inventory()
+    inv[2].vbios = "96.00.00.00.01"
+    ok, errors, _ = check_sku(inv)
+    assert not ok and "vbios" in errors[0]
+    ok, errors, _ = check_sku(b300_inventory(7))
+    assert not ok and "expected 8 GPUs" in errors[0]
+    assert check_sku(b300_inventory(4), expected=4)[0]
 
 
-def test_unconfirmed_sku_matches_by_model_name_in_dev_mode_only(monkeypatch):
-    """A production allowlist entry still marked to_confirm (pci id TBD) accepts a GPU by model name in dev trust mode, and
-    records what must be confirmed; in prod trust mode the unknown pci id is an error."""
+def test_unconfirmed_sku_is_not_accepted_by_model_name(monkeypatch):
+    """An allowlist entry still marked to_confirm (pci id TBD) accepts nothing: an unknown pci id is an error."""
     from racksdock_subnet.core import specdata
-    from racksdock_subnet.verifier.inventory import GpuInventory
-    from racksdock_subnet.verifier.sku import check_sku
 
     placeholder = [{"pci_device_id": "10de:TBD", "to_confirm": True, "board_part_numbers": [], "vbios_min": "", "vbios_max": "", "hbm_usable_floor_gb": 0,
                     "arch": "blackwell", "hwmodel_patterns": ["B400"]}]
-    monkeypatch.setattr(specdata, "approved_gpu_entries", lambda dev_mode=False: placeholder)
+    monkeypatch.setattr(specdata, "approved_gpu_entries", lambda: placeholder)
     inv = [GpuInventory(index=i, name="NVIDIA B400 SXM7", serial=f"S{i}", pci_device_id="10de:2b45", vbios="98.10.3A.00.01", memory_total_mib=288 * 1024, power_limit_w=1400.0,
                         board_part="900-2G530-0040-000") for i in range(8)]
-    ok, errors, details = check_sku(inv, dev_mode=True, expected=8)
-    assert ok and not errors and len(details["unconfirmed_sku"]) == 8 and details["unconfirmed_sku"][0]["pci_device_id"] == "10de:2b45"
-    ok, errors, _ = check_sku(inv, dev_mode=False, expected=8)
-    assert not ok and "not in allowlist" in errors[0]
+    ok, errors, details = check_sku(inv, expected=8)
+    assert not ok and "not in allowlist" in errors[0] and "unconfirmed_sku" not in details
+
+
+def test_trust_mode_is_nvidia_attestation_only(monkeypatch):
+    assert TrustConfig().mode == "prod"
+    monkeypatch.setenv("RACKSDOCK_TRUST_MODE", "prod")
+    monkeypatch.setenv("RACKSDOCK_NVATTEST_BIN", "/opt/nvattest")
+    cfg = TrustConfig.from_env()
+    assert cfg.mode == "prod" and cfg.nvattest_bin == "/opt/nvattest"
+    monkeypatch.setenv("RACKSDOCK_TRUST_MODE", "dev")
+    with pytest.raises(ValueError, match="not supported"):
+        TrustConfig.from_env()
+    v = build_verifier(cfg, expected_devices=4)
+    assert isinstance(v, NvattestVerifier) and v.expected == 4 and v.binary == "/opt/nvattest"
+    assert build_verifier(cfg).expected == 8  # the profile's GPU count
+    c = build_collector(cfg)
+    assert isinstance(c, NvattestCliCollector) and c.binary == "/opt/nvattest"
+
+
+def test_evidence_is_rejected_when_nvattest_is_missing():
+    n = new_nonce_hex()
+    res = NvattestVerifier(binary="/nonexistent/nvattest").verify(EvidenceBundle(nonce=n, devices=[], collector="nvattest"), n)
+    assert not res.ok and "not found" in res.errors[0]
+    with pytest.raises(RuntimeError, match="not found"):
+        NvattestCliCollector(binary="/nonexistent/nvattest").collect(n)

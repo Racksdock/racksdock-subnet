@@ -34,17 +34,17 @@ def reference_set(name: str) -> dict:
     return _load(f"reference-sets/{name}.json")
 
 
-def approved_gpu_entries(dev_mode: bool = False) -> list[dict]:
-    """Approved SKUs from the allowlist; the simulated SKU counts only in dev trust mode."""
-    return [e for e in allowlist()["gpus"] if dev_mode or not e.get("sim", False)]
+def approved_gpu_entries() -> list[dict]:
+    """Approved SKUs from the allowlist."""
+    return list(allowlist()["gpus"])
 
 
-def is_pci_id_approved(pci_device_id: str, dev_mode: bool = False) -> bool:
-    return any(e["pci_device_id"].lower() == pci_device_id.lower() for e in approved_gpu_entries(dev_mode))
+def is_pci_id_approved(pci_device_id: str) -> bool:
+    return any(e["pci_device_id"].lower() == pci_device_id.lower() for e in approved_gpu_entries())
 
 
-def hbm_floor_gb(pci_device_id: str, dev_mode: bool = False) -> float | None:
-    for e in approved_gpu_entries(dev_mode):
+def hbm_floor_gb(pci_device_id: str) -> float | None:
+    for e in approved_gpu_entries():
         if e["pci_device_id"].lower() == pci_device_id.lower():
             return float(e["hbm_usable_floor_gb"])
     return None

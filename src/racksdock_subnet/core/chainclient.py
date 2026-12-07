@@ -1,6 +1,6 @@
 """Chain access abstraction shared by validator, miner and marketplace.
 
-MockChain: JSON-file backed, safe for several local processes (file lock), used by the simulator and tests.
+MockChain: JSON-file backed, safe for several local processes (file lock), used by tests and local runs.
 SubtensorChain: thin wrapper over the bittensor SDK (imported lazily; optional dependency).
 """
 from __future__ import annotations

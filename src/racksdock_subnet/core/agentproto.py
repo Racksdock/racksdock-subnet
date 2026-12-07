@@ -2,7 +2,7 @@
 
 node-agent -> host-agent: hello, evidence, status, challenge_response, teardown_ack, log
 host-agent -> node-agent: metadata, challenge, teardown, ping
-Transport: AF_VSOCK (guest -> host CID 2, port VSOCK_PORT) on real hosts; TCP localhost in simulation.
+Transport: AF_VSOCK (guest -> host CID 2, port VSOCK_PORT) on real hosts; TCP localhost in tests.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ class AgentMessage(BaseModel):
 
 
 class Metadata(BaseModel):
-    """Sent by host-agent after hello. user_data is only used when the VM cannot read cloud-init's copy (simulation)."""
+    """Sent by host-agent after hello. user_data is only used when the VM cannot read cloud-init's copy."""
 
     instance_id: str
     node_id: str | None = None

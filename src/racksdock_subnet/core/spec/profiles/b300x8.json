@@ -23,7 +23,5 @@
   ],
   "dcgm_level": 3,
   "fio_dir": "/data",
-  "sim_pci_id": "10de:b300",
-  "sim_reference_set": "ref_dev_v0",
   "notes": "Whole HGX 8xB300 node. The approved GPU power limit comes from the allowlist entry of the SKU."
 }

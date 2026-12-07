@@ -1,21 +1,14 @@
 """Evidence collectors: produce an EvidenceBundle for a given nonce."""
 from __future__ import annotations
 
-import base64
 import json
 import shutil
 import subprocess
-from pathlib import Path
 from typing import Protocol
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-
-from racksdock_subnet.core.canonical import canonical_bytes
 from racksdock_subnet.core.schemas import DeviceEvidence, EvidenceBundle
 
-from .devca import SIM_ARCH, SIM_HWMODEL, DevCA
-from .inventory import GpuInventory, load_sim_inventory
+from .inventory import GpuInventory
 
 
 class EvidenceCollector(Protocol):
@@ -24,49 +17,6 @@ class EvidenceCollector(Protocol):
     def collect(self, nonce_hex: str) -> EvidenceBundle: ...
 
     def inventory(self) -> list[GpuInventory]: ...
-
-
-class SimulatedCollector:
-    """Signs nonce-bound evidence with the node's simulated device keys."""
-
-    name = "sim"
-
-    def __init__(self, ca: DevCA, node_dir: str | Path, tamper: dict | None = None):
-        self.ca = ca
-        self.node_dir = Path(node_dir)
-        self.tamper = tamper or {}
-        self._inv = load_sim_inventory(self.node_dir)
-
-    def inventory(self) -> list[GpuInventory]:
-        return list(self._inv)
-
-    def collect(self, nonce_hex: str) -> EvidenceBundle:
-        rim = self.ca.rim()
-        chain_tail = self.ca.device_ca_pem.decode() + self.ca.root_pem.decode()
-        devices = []
-        for g in self._inv:
-            key = serialization.load_pem_private_key((self.node_dir / "devices" / f"{g.index}.key").read_bytes(), password=None)
-            leaf_pem = (self.node_dir / "devices" / f"{g.index}.pem").read_text()
-            measurements = list(rim["measurements"])
-            if self.tamper.get("bad_measurement"):
-                measurements[0] = "ff" * 48
-            body = {
-                "nonce": self.tamper.get("nonce_override", nonce_hex),
-                "arch": self.tamper.get("arch", SIM_ARCH),
-                "hwmodel": SIM_HWMODEL,
-                "measurements": measurements,
-                "serial": g.serial,
-                "pci_device_id": g.pci_device_id,
-                "vbios": g.vbios,
-                "memory_total_mib": g.memory_total_mib,
-            }
-            body_bytes = canonical_bytes(body)
-            sig = key.sign(body_bytes, ec.ECDSA(hashes.SHA384()))
-            if self.tamper.get("bad_signature"):
-                sig = bytes([sig[0] ^ 1]) + sig[1:]
-            blob = base64.b64encode(json.dumps({"body": base64.b64encode(body_bytes).decode(), "sig": base64.b64encode(sig).decode()}).encode()).decode()
-            devices.append(DeviceEvidence(arch=SIM_ARCH, nonce=nonce_hex, evidence=blob, certificate=leaf_pem + chain_tail, index=g.index))
-        return EvidenceBundle(nonce=nonce_hex, devices=devices, collector=self.name)
 
 
 class NvattestCliCollector:

@@ -71,9 +71,9 @@ def test_q7_flags_a_gpu_on_a_degraded_link():
     links_bad = "0, 8, 16, 4, 4\n" + "\n".join(f"{i}, 16, 16, 4, 4" for i in range(1, 8))
     bad = asyncio.run(q7_h2d(Ctx(H2DRunner([13.0] + [25.0] * 7, links_bad))))
     assert not bad.passed and bad.details["slow_gpus"] == [0] and bad.details["narrow_link_gpus"] == [0]
-    # simulation / unsupported query: no link rows, no false failure
-    sim = asyncio.run(q7_h2d(Ctx(H2DRunner([52.0] * 8, "sim: unknown"))))
-    assert sim.passed and sim.details["links"] == []
+    # unsupported query: no link rows, no false failure
+    unknown = asyncio.run(q7_h2d(Ctx(H2DRunner([52.0] * 8, "unknown query"))))
+    assert unknown.passed and unknown.details["links"] == []
     assert P.parse_pcie_links("N/A, N/A, N/A, N/A, N/A") == []
 
 
@@ -150,10 +150,14 @@ def test_run_suite_only_runs_the_requested_checks():
     from racksdock_subnet.core.profile import load
     from racksdock_subnet.validator.suite.checks import Ctx as SuiteCtx
     from racksdock_subnet.validator.suite.checks import run_suite
-    from racksdock_subnet.validator.suite.runner import SimRunner
+    from racksdock_subnet.validator.suite.runner import CmdResult
+
+    class NoTools:
+        async def run(self, cmd, timeout=None):
+            return CmdResult(127, "", "command not found")
 
     prof = load("b300x8")
-    ctx = SuiteCtx(runner=SimRunner(), reference=prof.sim_reference_set, dev_mode=True, claimed_vcpus=8, profile=prof)
+    ctx = SuiteCtx(runner=NoTools(), reference=prof.reference_set, claimed_vcpus=8, profile=prof)
     ctx.extra["iperf_endpoints"] = ["127.0.0.1"]
     res = asyncio.run(run_suite(ctx, kind="full", only={"Q12", "Q9"}))
     assert sorted(c.id for c in res) == ["Q12", "Q9"]
@@ -164,14 +168,11 @@ def test_sessions_verifier_matches_the_node_gpu_count(tmp_path):
     from racksdock_subnet.validator.config import ValidatorConfig
     from racksdock_subnet.validator.qualify import Sessions
     from racksdock_subnet.verifier.config import TrustConfig
-    from racksdock_subnet.verifier.devca import DevCA
     from racksdock_subnet.verifier.verifiers import build_verifier
 
-    ca = tmp_path / "devca"
-    DevCA.create(ca)
     cfg = ValidatorConfig.from_env()
     cfg.state_dir = tmp_path
-    cfg.trust = TrustConfig(mode="dev", dev_ca_dir=ca)
+    cfg.trust = TrustConfig()
     default = build_verifier(cfg.trust, expected_devices=8)
     sess = Sessions(cfg, None, default, "ssh-ed25519 AAAA test", str(tmp_path / "key"))
     v8 = sess.verifier_for({"node_id": "n8", "registration": {"profile": "b300x8"}})
@@ -409,14 +410,10 @@ def test_verifier_role_never_builds_a_chain_or_scores(monkeypatch, tmp_path):
 
     from racksdock_subnet.validator import neuron as vn
     from racksdock_subnet.validator.config import ValidatorConfig
-    from racksdock_subnet.verifier.devca import DevCA
 
-    ca = DevCA.create(tmp_path / "ca")
     monkeypatch.setenv("RACKSDOCK_ROLE", "verifier")
     monkeypatch.setenv("RACKSDOCK_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.setenv("RACKSDOCK_RUNNER", "sim")
-    monkeypatch.setenv("RACKSDOCK_TRUST_MODE", "dev")
-    monkeypatch.setenv("RACKSDOCK_DEV_CA_DIR", str(ca.dir))
+    monkeypatch.setenv("RACKSDOCK_TRUST_MODE", "prod")
     cfg = ValidatorConfig.from_env()
     assert cfg.role == "verifier"
     monkeypatch.setattr(vn, "build_chain", lambda *a, **k: (_ for _ in ()).throw(AssertionError("chain built for a verifier")))
@@ -479,14 +476,10 @@ def test_a_crashed_session_backs_the_node_off(monkeypatch, tmp_path):
 
     from racksdock_subnet.validator import neuron as vn
     from racksdock_subnet.validator.config import ValidatorConfig
-    from racksdock_subnet.verifier.devca import DevCA
 
-    ca = DevCA.create(tmp_path / "ca")
     monkeypatch.setenv("RACKSDOCK_ROLE", "verifier")
     monkeypatch.setenv("RACKSDOCK_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.setenv("RACKSDOCK_RUNNER", "sim")
-    monkeypatch.setenv("RACKSDOCK_TRUST_MODE", "dev")
-    monkeypatch.setenv("RACKSDOCK_DEV_CA_DIR", str(ca.dir))
+    monkeypatch.setenv("RACKSDOCK_TRUST_MODE", "prod")
     n = vn.Verifier(ValidatorConfig.from_env())
 
     async def boom():
@@ -504,8 +497,8 @@ def test_calibration_profile_disables_ratio_floors(monkeypatch):
     monkeypatch.setenv("RACKSDOCK_CALIBRATION_PROFILES", "b300x8, gb200x8")
     cfg = ValidatorConfig.from_env()
     assert cfg.calibration_profiles == ("b300x8", "gb200x8")
-    assert Ctx(runner=None, reference="ref_dev_v0", dev_mode=True, claimed_vcpus=1).floor == 0.9
-    assert Ctx(runner=None, reference="ref_dev_v0", dev_mode=True, claimed_vcpus=1, calibration=True).floor == 0.0
+    assert Ctx(runner=None, reference="ref_b300_v1", claimed_vcpus=1).floor == 0.9
+    assert Ctx(runner=None, reference="ref_b300_v1", claimed_vcpus=1, calibration=True).floor == 0.0
 
 
 def test_topology_failure_retry_reruns_failed_and_cut_off_checks_only():
@@ -536,7 +529,7 @@ def test_q13_uses_the_skus_own_power_limit_and_q14_without_benchmark_is_skipped(
                 return CmdResult(0, "LOAD=started\n" + sample * 3)
             return CmdResult(125, "", "Unable to find image 'racksdock/train-bench:pinned'")
 
-    ctx = Ctx(runner=R(), reference="ref_dev_v0", dev_mode=True, claimed_vcpus=1, profile=load_profile("b300x8"))
+    ctx = Ctx(runner=R(), reference="ref_b300_v1", claimed_vcpus=1, profile=load_profile("b300x8"))
     ctx.extra["gpu_pci_id"] = "10de:3182"
     r13 = asyncio.run(q13_power(ctx, minutes=1))
     assert r13.details["approved_w"] == 1100.0 and r13.details["under_load"] is True

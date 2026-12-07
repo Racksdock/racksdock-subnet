@@ -25,7 +25,6 @@ WEEKLY = {"Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q8", "Q9", "Q11", "Q12", "Q13"}
 class Ctx:
     runner: CommandRunner
     reference: str
-    dev_mode: bool
     claimed_vcpus: int
     measured: dict[str, float] = field(default_factory=dict)  # dotted metric -> value (feeds SpecMeasured and perf)
     extra: dict[str, Any] = field(default_factory=dict)
@@ -63,7 +62,7 @@ async def q2_sku(ctx: Ctx) -> CheckResult:
     for i, row in enumerate(rows):
         inv.append(GpuInventory(index=int(row["index"]), name=row["name"], serial=row["serial"], pci_device_id=_norm_pci(row["pci_device_id"]), vbios=row["vbios"],
                                 memory_total_mib=int(float(row["memory_total_mib"])), power_limit_w=float(row["power_limit_w"]), board_part=parts[i] if i < len(parts) else ""))
-    ok, errors, details = check_sku(inv, ctx.dev_mode, expected=ctx.gpu_count)
+    ok, errors, details = check_sku(inv, expected=ctx.gpu_count)
     ctx.extra["inventory"] = [g.model_dump() for g in inv]
     if inv:
         ctx.extra["gpu_board_part"] = inv[0].board_part
@@ -80,7 +79,7 @@ async def q3_memory(ctx: Ctx) -> CheckResult:
     totals = [float(v) for k, v in kv.items() if k.endswith(".total_gb")]
     if totals:
         ctx.measured["gpu.vram_gb_total"] = max(totals)
-    floor = specdata.hbm_floor_gb(ctx.extra.get("gpu_pci_id", ""), ctx.dev_mode) or ctx.ref("gpu.vram_gb_usable_min") * ctx.floor
+    floor = specdata.hbm_floor_gb(ctx.extra.get("gpu_pci_id", "")) or ctx.ref("gpu.vram_gb_usable_min") * ctx.floor
     ok = len(usable) == ctx.gpu_count and min(usable) >= floor and kv.get("verify") == "ok"
     if usable:
         ctx.measured["gpu.vram_gb_usable_min"] = min(usable)
@@ -282,12 +281,12 @@ async def q13_power(ctx: Ctx, minutes: int | None = None) -> CheckResult:
     r = await ctx.runner.run(load + f"for i in $(seq {minutes * 6}); do {sample}; sleep 10; done", timeout=minutes * 60 + 120)
     out, stderr = r.stdout, r.stderr
     s = P.parse_power_samples(out)
-    sku_power = next((float(e["power_limit_w"]) for e in specdata.approved_gpu_entries(ctx.dev_mode)
+    sku_power = next((float(e["power_limit_w"]) for e in specdata.approved_gpu_entries()
                       if e.get("power_limit_w") and e["pci_device_id"].lower() == str(ctx.extra.get("gpu_pci_id", "")).lower()), 0.0)
     if sku_power:
         approved = sku_power  # the approved SKU's own limit (B300 SXM6 AC: 1100 W)
     else:
-        approved = specdata.allowlist()["power_profile"].get("sim_gpu_power_limit_w" if ctx.dev_mode else "gpu_power_limit_w") or ctx.ref("power_profile.limit_w")
+        approved = specdata.allowlist()["power_profile"].get("gpu_power_limit_w") or ctx.ref("power_profile.limit_w")
     ok = s["min_limit_w"] >= approved - 1 and s["throttled_samples"] == 0 and s["samples"] > 0
     ctx.measured["power_profile.limit_w"] = s["min_limit_w"]
     ctx.extra["power_approved"] = ok

@@ -148,10 +148,9 @@ def test_registration_record_schema_alias():
 
 def test_specdata_loads():
     assert specdata.thresholds()["ratio_floor"] == 0.90
-    assert specdata.is_pci_id_approved("10de:b300", dev_mode=True)
-    assert not specdata.is_pci_id_approved("10de:b300", dev_mode=False)
-    assert specdata.hbm_floor_gb("10de:b300", dev_mode=True) == 260
-    assert specdata.reference_set("ref_dev_v0")["values"]["cpu.vcpus"] == 120
+    assert specdata.is_pci_id_approved("10de:3182") and not specdata.is_pci_id_approved("10de:b300")
+    assert specdata.hbm_floor_gb("10de:3182") == 250 and specdata.hbm_floor_gb("10de:b300") is None
+    assert specdata.reference_set("ref_b300_v1")["values"]["cpu.vcpus"] == 184
     assert specdata.platforms()["vm_floors"]["boot_to_active_limit_s"] == 600
 
 

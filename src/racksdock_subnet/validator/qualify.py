@@ -31,7 +31,7 @@ from .evidence import verify_boot_evidence
 from .platform import PlatformClient
 from .suite.checks import Ctx, run_suite
 from .suite.reference import gate_ok, perf_score, ratios
-from .suite.runner import SimProfile, SimRunner, SSHRunner
+from .suite.runner import SSHRunner
 
 log = logging.getLogger("racksdock.validator.qualify")
 
@@ -89,8 +89,6 @@ class Sessions:
         return Session(instance_id=iid, info=info, tenant_nonce=tn, boot=boot, time_to_active_s=tta)
 
     def runner(self, sess: Session):
-        if self.cfg.runner == "sim":
-            return SimRunner(SimProfile.load(self.cfg.sim_profile))
         return SSHRunner(sess.info["ip"], sess.info["ssh_port"], self.cfg.ssh_user, self.ssh_key_path or "", sess.info["host_key_line"])
 
     async def close(self, sess: Session) -> None:
@@ -231,7 +229,7 @@ async def qualify_node(cfg: ValidatorConfig, platform: PlatformClient, sessions:
     try:
         if sess.boot.ok:
             runner = sessions.runner(sess)
-            ctx = Ctx(runner=runner, reference=cfg.reference_set or prof.reference_set, dev_mode=cfg.trust.dev, claimed_vcpus=int(node["registration"]["claimed_spec"]["vcpus"]), profile=prof,
+            ctx = Ctx(runner=runner, reference=cfg.reference_set or prof.reference_set, claimed_vcpus=int(node["registration"]["claimed_spec"]["vcpus"]), profile=prof,
                       calibration=prof.name in cfg.calibration_profiles)
             ctx.extra["iperf_endpoints"] = list(cfg.iperf_endpoints)
             try:

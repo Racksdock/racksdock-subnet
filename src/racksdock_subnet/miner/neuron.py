@@ -122,7 +122,7 @@ class MinerNeuron:
             raise TimeoutError("no identity draft from host-agent (is racksdock-host-agent running on the node and connected to this platform?)")
         if draft.get("verified") is False:
             raise RuntimeError("the platform rejected this node's identity evidence: " + "; ".join(draft.get("errors", []))
-                               + ". The node's simulated identity was not issued by this platform's dev CA: on the node, re-run setup-box.sh with PLATFORM_URL pointing here, then bootstrap again.")
+                               + ". Check NVIDIA attestation on the node (nvattest), then bootstrap again.")
         return await self.register_draft(draft)
 
     async def register_draft(self, draft: dict) -> RegistrationRecord:

@@ -51,7 +51,7 @@ async def run_canary(cfg, platform: PlatformClient, sessions: Sessions, node: di
     try:
         runner = sessions.runner(sess)
         try:
-            ctx = Ctx(runner=runner, reference=cfg.reference_set or node_profile(node).reference_set, dev_mode=cfg.trust.dev, claimed_vcpus=0, profile=node_profile(node))
+            ctx = Ctx(runner=runner, reference=cfg.reference_set or node_profile(node).reference_set, claimed_vcpus=0, profile=node_profile(node))
             ctx.extra["iperf_endpoints"] = list(cfg.iperf_endpoints)
             metrics = await smoke(ctx)
         finally:
