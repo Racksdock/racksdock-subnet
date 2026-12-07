@@ -13,6 +13,9 @@
       "vbios_max": "97.99.99.99.99",
       "hbm_usable_floor_gb": 250,
       "arch": "blackwell",
+      "attested_hwmodels": [
+        "GB110"
+      ],
       "hwmodel_patterns": [
         "B300"
       ],

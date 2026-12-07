@@ -67,6 +67,7 @@ def test_trust_mode_is_nvidia_attestation_only(monkeypatch):
         TrustConfig.from_env()
     v = build_verifier(cfg, expected_devices=4)
     assert isinstance(v, NvattestVerifier) and v.expected == 4 and v.binary == "/opt/nvattest"
+    assert v.approved_hwmodels == {"GB110"}  # the chip a B300's device certificate names
     assert build_verifier(cfg).expected == 8  # the profile's GPU count
     c = build_collector(cfg)
     assert isinstance(c, NvattestCliCollector) and c.binary == "/opt/nvattest"
@@ -110,7 +111,7 @@ def _fake_nvattest(tmp_path, body: str):
     exe = tmp_path / "nvattest"
     exe.write_text(f"#!{sys.executable}\nimport json, sys\nargs = sys.argv[1:]\n"
                    f"rec = {{'args': args}}\n"
-                   f"if '--gpu-evidence-file' in args:\n    rec['file'] = json.load(open(args[args.index('--gpu-evidence-file') + 1]))\n"
+                   f"if '--evidence-file' in args:\n    rec['file'] = json.load(open(args[args.index('--evidence-file') + 1]))\n"
                    f"open({str(tmp_path / 'call.json')!r}, 'w').write(json.dumps(rec))\n{body}\n")
     exe.chmod(0o755)
     return exe
@@ -172,51 +173,124 @@ def test_unknown_evidence_source_is_refused(monkeypatch):
     assert (TrustConfig.from_env().evidence_source, TrustConfig.from_env().gpu_architecture) == ("corelib", "blackwell")
 
 
-def _bundle(nonce: str, b64: str, n: int = 2) -> EvidenceBundle:
+def _akpub(leaf_pem: str) -> str:
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+
+    key = x509.load_pem_x509_certificate(leaf_pem.encode()).public_key()
+    return key.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+
+
+def _b64u(data: bytes) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _node(nonce: str, n: int = 2) -> tuple[EvidenceBundle, list[str]]:
+    """Evidence of n GPUs, each with its own certificate chain, and the leaf certificates."""
     from racksdock_subnet.core.schemas import DeviceEvidence
 
-    return EvidenceBundle(nonce=nonce, collector="nvattest",
-                          devices=[DeviceEvidence(arch="BLACKWELL", nonce=nonce, evidence="EeAB", certificate=b64, index=i) for i in range(n)])
+    chains = [_device_chain_b64() for _ in range(n)]
+    devices = [DeviceEvidence(arch="BLACKWELL", nonce=nonce, evidence="EeAB", certificate=b64, index=i) for i, (b64, _) in enumerate(chains)]
+    return EvidenceBundle(nonce=nonce, collector="nvattest", devices=devices), [leaf for _, leaf in chains]
 
 
-def test_verification_hands_nvattest_the_evidence_array_and_reads_its_verdict(tmp_path):
-    b64, leaf_pem = _device_chain_b64()
-    nonce = new_nonce_hex()
-    claims = {"x-nvidia-device-type": "gpu", "x-nvidia-gpu-arch-check": True, "measres": "success", "x-nvidia-gpu-attestation-report-nonce-match": True,
-              "eat_nonce": nonce, "hwmodel": "GB100 A01 GSP BROM", "secboot": True, "dbgstat": "disabled"}
-    exe = _fake_nvattest(tmp_path, f"print(json.dumps({{'result_code': 0, 'result_message': 'Ok', 'claims': [{claims!r}] * 2, 'detached_eat': []}}))")
-    res = NvattestVerifier(binary=str(exe), expected_devices=2).verify(_bundle(nonce, b64), nonce)
-    call = _call(tmp_path)
-    assert call["args"][:4] == ["--format", "json", "attest", "--device"] and call["args"][-4:] == ["--nonce", nonce, "--verifier", "local"]
-    # nvattest's file source reads the array itself, not the {"evidences": [...]} wrapper that collect-evidence prints
-    assert isinstance(call["file"], list) and len(call["file"]) == 2 and set(call["file"][0]) == {"arch", "nonce", "evidence", "certificate"}
+NO_REFERENCE = [{"code": 104, "message": "RIM fetch failed: https://rim.attestation.nvidia.com/v1/rim/NV_GPU_VBIOS_GB110_0793_971064000C"}]
+
+
+def _ear(nonce: str, leaves: list[str], status: str = "contraindicated", errors: list | None = NO_REFERENCE) -> dict:
+    """What `nvattest attest-v2` prints for GPUs whose identity it verified. The default is what a real B300 node gives today:
+    NVIDIA's RIM service has no reference for the firmware, so the status is not "affirming"."""
+    eat_nonce = _b64u(bytes.fromhex(nonce))
+    submods = {}
+    for i, leaf in enumerate(leaves):
+        submods[f"gpu_{i}"] = {
+            "ear_status": status, "eat_nonce": eat_nonce, "eat_profile": "tag:nvidia.com,2026-05:ear/profiles/gpu/1.0.0", "ear_attester_claims": {"hwmodel": "GB110"},
+            "ear_verifier_claims": {"ear_nvidia_evidence": {"akpub": _akpub(leaf), "nonce_match": True, "parsed": True, "signature_verified": True,
+                                                           "cert_chain": [{"cert_check_status": "valid", "expired": False, "ocsp_crl_status": "good"}]}}}
+        if errors:
+            submods[f"gpu_{i}"]["ear_nvidia_error_details"] = errors
+    return {"ear_status": status, "eat_nonce": eat_nonce, "submods": submods, "ear_jwt": "eyJhbGciOiJub25lIn0.e30."}
+
+
+def _prints(ear: dict, exit_status: int = 1) -> str:
+    import json
+
+    return f"print({json.dumps(ear)!r})\nsys.exit({exit_status})"
+
+
+def test_verification_hands_nvidias_verifier_the_evidence_and_reads_its_result(tmp_path):
+    import base64
+
     from racksdock_subnet.core.identity import gpu_id_from_cert_pem
 
-    assert res.ok, res.errors
-    assert res.gpu_ids == [gpu_id_from_cert_pem(leaf_pem)] * 2 and res.hwmodel == "GB100 A01 GSP BROM" and res.arch == "BLACKWELL"
-
-
-def test_verification_fails_on_nvattests_result_code_a_bad_claim_or_another_nonce(tmp_path):
-    b64, _ = _device_chain_b64()
     nonce = new_nonce_hex()
-    good = {"x-nvidia-gpu-arch-check": True, "measres": "success", "x-nvidia-gpu-attestation-report-nonce-match": True, "eat_nonce": nonce}
+    bundle, leaves = _node(nonce)
+    res = NvattestVerifier(binary=str(_fake_nvattest(tmp_path, _prints(_ear(nonce, leaves)))), expected_devices=2).verify(bundle, nonce)
+    call = _call(tmp_path)
+    assert call["args"][:6] == ["--format", "json", "attest-v2", "--evidence-source", "file", "--evidence-file"]
+    assert call["args"][7:10] == ["--nonce", nonce, "--relying-party-policy"]
+    # the evidence goes in as NVIDIA's verifier input: per GPU the same transcript and chain, base64url, bound to our nonce
+    cmw = call["file"]
+    assert set(cmw) == {"__cmwc_t", "nonce", "gpu_0", "gpu_1"} and cmw["nonce"] == ["application/octet-stream", _b64u(bytes.fromhex(nonce))]
+    item = cmw["gpu_1"]
+    assert item["nonce"] == cmw["nonce"] and item["evidence"] == ["application/vnd.nvidia.spdm-measurement-transcript", "EeAB"]
+    pem = base64.urlsafe_b64decode(item["certificate"][1] + "=" * (-len(item["certificate"][1]) % 4))
+    assert item["certificate"][0] == "application/vnd.nvidia.pem-cert-chain" and pem.count(b"BEGIN CERTIFICATE") == 2 and leaves[1].encode() in pem
+    # identity proven, chip approved, and no firmware reference at NVIDIA: the node passes
+    assert res.ok, res.errors
+    assert res.chain_ok and res.nonce_ok and res.arch_ok and res.measurements_ok
+    assert res.gpu_ids == [gpu_id_from_cert_pem(leaf) for leaf in leaves] and res.hwmodel == "GB110" and res.arch == "BLACKWELL"
+    assert res.raw_claims["firmware_reference"]["gpu_0"].startswith("not compared: RIM fetch failed") and "ear_jwt" not in res.raw_claims
+    # a reference that exists and matches is recorded as such
+    ear = _ear(nonce, leaves, status="affirming", errors=None)
+    res = NvattestVerifier(binary=str(_fake_nvattest(tmp_path, _prints(ear, 0))), expected_devices=2).verify(bundle, nonce)
+    assert res.ok and res.raw_claims["firmware_reference"] == {"gpu_0": "matched", "gpu_1": "matched"}
 
-    def verdict(body: str):
-        return NvattestVerifier(binary=str(_fake_nvattest(tmp_path, body)), expected_devices=2).verify(_bundle(nonce, b64), nonce)
 
-    # the appraisal failed: nvattest exits with its result code and names it in the JSON
-    res = verdict("print(json.dumps({'result_code': 3, 'result_message': 'Overall result false', 'claims': [], 'detached_eat': {}}))\nsys.exit(3)")
-    assert not res.ok and not res.chain_ok and "Overall result false" in res.errors[0]
-    # a result code that is a multiple of 256 leaves a zero exit status: the JSON code still fails it
-    res = verdict("print(json.dumps({'result_code': 512, 'result_message': 'some error', 'claims': None, 'detached_eat': {}}))")
-    assert not res.ok and "result 512" in res.errors[0]
-    for bad in ({"measres": "fail"}, {"x-nvidia-gpu-arch-check": False}, {"x-nvidia-gpu-attestation-report-nonce-match": False}, {"eat_nonce": "00" * 32}):
-        res = verdict(f"print(json.dumps({{'result_code': 0, 'result_message': 'Ok', 'claims': [{ {**good, **bad}!r}] * 2, 'detached_eat': []}}))")
-        assert not res.ok, bad
-    # success without claims is not a verdict
-    res = verdict("print(json.dumps({'result_code': 0, 'result_message': 'Ok'}))")
-    assert not res.ok and "no claims" in res.errors[0]
-    # the right verdict for evidence of a different size than the profile expects
-    res = NvattestVerifier(binary=str(_fake_nvattest(tmp_path, f"print(json.dumps({{'result_code': 0, 'result_message': 'Ok', 'claims': [{good!r}], 'detached_eat': []}}))")),
-                           expected_devices=8).verify(_bundle(nonce, b64), nonce)
+def test_verification_fails_without_proof_of_identity_or_with_firmware_that_differs(tmp_path):
+    nonce = new_nonce_hex()
+    bundle, leaves = _node(nonce)
+
+    def verdict(change=None, body: str | None = None, expected: int = 2, evidence: EvidenceBundle = bundle):
+        ear = _ear(nonce, leaves)
+        if change:
+            change(ear["submods"]["gpu_1"])
+        exe = _fake_nvattest(tmp_path, body if body is not None else _prints(ear))
+        return NvattestVerifier(binary=str(exe), expected_devices=expected).verify(evidence, nonce)
+
+    def evidence_claims(sub: dict) -> dict:
+        return sub["ear_verifier_claims"]["ear_nvidia_evidence"]
+
+    assert verdict().ok
+    res = verdict(lambda s: evidence_claims(s).update(signature_verified=False))
+    assert not res.ok and not res.chain_ok and "gpu 1: NVIDIA device signature not verified (RIM fetch failed" in res.errors[0]
+    res = verdict(lambda s: evidence_claims(s).update(akpub=_akpub(leaves[0])))  # verified, but not the certificate our gpu_id comes from
+    assert not res.ok and not res.chain_ok and "not the leaf certificate's key" in res.errors[0]
+    for change in (lambda s: evidence_claims(s).update(nonce_match=False), lambda s: evidence_claims(s).pop("nonce_match"), lambda s: s.update(eat_nonce=_b64u(b"\0" * 32))):
+        res = verdict(change)
+        assert not res.ok and not res.nonce_ok and "expected nonce" in res.errors[0]
+    res = verdict(lambda s: s.update(ear_attester_claims={"hwmodel": "GB100"}))  # a genuine NVIDIA GPU, but not a B300
+    assert not res.ok and not res.arch_ok and "attested chip 'GB100' is not approved (GB110)" in res.errors[0]
+    res = verdict(lambda s: s["ear_verifier_claims"].update(ear_nvidia_evidence_rim_cmp={"matched_env": [], "mismatched_env": [{"class": {"vendor": "NVIDIA"}}], "unmatched_env": []}))
+    assert not res.ok and not res.measurements_ok and "firmware does not match NVIDIA's reference" in res.errors[0]
+    assert res.raw_claims["firmware_reference"] == {"gpu_0": "not compared: " + NO_REFERENCE[0]["message"], "gpu_1": "mismatch"}
+    # nvattest must answer for every GPU, and with a result
+    ear = _ear(nonce, leaves[:1])
+    res = verdict(body=_prints(ear))
+    assert not res.ok and "gpu 1: no result from nvattest" in res.errors[0]
+    res = verdict(body="sys.stderr.write('Rego policy does not compile\\n')\nsys.exit(2)")
+    assert not res.ok and not res.chain_ok and "exit 2 without a result: Rego policy does not compile" in res.errors[0]
+    res = verdict(body="print('not json')\nsys.exit(0)")
+    assert not res.ok and "without a result" in res.errors[0]
+    # one GPU presented twice, and a node of another size than the profile expects, never reach nvattest
+    (tmp_path / "call.json").unlink()
+    twice = bundle.model_copy(update={"devices": [bundle.devices[0], bundle.devices[0]]})
+    res = verdict(evidence=twice)
+    assert not res.ok and "more than once" in res.errors[0]
+    res = verdict(expected=8)
     assert not res.ok and "expected 8 device identities, got 2" in res.errors[0]
+    res = NvattestVerifier(binary=str(tmp_path / "nvattest"), expected_devices=2).verify(bundle, "00" * 32)
+    assert not res.ok and "bundle nonce != expected nonce" in res.errors[0]
+    assert not (tmp_path / "call.json").exists()

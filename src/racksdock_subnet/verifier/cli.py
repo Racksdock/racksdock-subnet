@@ -7,9 +7,8 @@ import typer
 
 from racksdock_subnet.core.schemas import EvidenceBundle
 
-from .collectors import NvattestCliCollector
 from .config import TrustConfig
-from .verifiers import NvattestVerifier
+from .verifiers import build_collector, build_verifier
 
 app = typer.Typer(help="racksdock attestation tools")
 
@@ -17,7 +16,7 @@ app = typer.Typer(help="racksdock attestation tools")
 @app.command()
 def collect(nonce: str, out: Path = Path("evidence.json")):
     cfg = TrustConfig.from_env()
-    bundle = NvattestCliCollector(cfg.nvattest_bin).collect(nonce)
+    bundle = build_collector(cfg).collect(nonce)
     out.write_text(bundle.model_dump_json(indent=1))
     typer.echo(f"wrote {out} ({len(bundle.devices)} devices)")
 
@@ -26,7 +25,6 @@ def collect(nonce: str, out: Path = Path("evidence.json")):
 def verify(evidence: Path, nonce: str):
     cfg = TrustConfig.from_env()
     bundle = EvidenceBundle.model_validate_json(evidence.read_text())
-    v = NvattestVerifier(cfg.nvattest_bin, remote=cfg.nras_url is not None, nras_url=cfg.nras_url)
-    res = v.verify(bundle, nonce)
+    res = build_verifier(cfg, expected_devices=len(bundle.devices)).verify(bundle, nonce)
     typer.echo(json.dumps(res.model_dump(), indent=1))
     raise typer.Exit(0 if res.ok else 1)
