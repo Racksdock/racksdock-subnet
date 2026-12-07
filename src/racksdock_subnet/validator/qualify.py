@@ -36,6 +36,10 @@ from .suite.runner import SSHRunner
 log = logging.getLogger("racksdock.validator.qualify")
 
 
+class SessionInterrupted(RuntimeError):
+    """The connection to the node was lost for good in the middle of a qualification: there is no result to record."""
+
+
 @dataclass
 class Session:
     instance_id: str
@@ -100,6 +104,8 @@ class Sessions:
             info = await self.platform.instance(sess.instance_id)
             if info["status"] in ("deleted", "error"):
                 return
+            if "host offline" in (info.get("status_details") or ""):
+                return  # the platform finishes this teardown when the host is back; an offline host confirms nothing however long we wait
             await asyncio.sleep(self.poll_s)
 
 
@@ -226,6 +232,7 @@ async def qualify_node(cfg: ValidatorConfig, platform: PlatformClient, sessions:
     await prog.done(checks[0])
     measured: dict[str, float] = {}
     extra: dict = {}
+    interrupted: str | None = None
     try:
         if sess.boot.ok:
             runner = sessions.runner(sess)
@@ -236,9 +243,15 @@ async def qualify_node(cfg: ValidatorConfig, platform: PlatformClient, sessions:
                 checks += await run_suite(ctx, kind=kind, only=only, progress=prog)
             finally:
                 await runner.close()
-            measured, extra = ctx.measured, ctx.extra
+            measured, extra, interrupted = ctx.measured, ctx.extra, ctx.interrupted
     finally:
         await sessions.close(sess)
+    if interrupted:
+        # no record: the checks before the loss stand for nothing on their own and the rest never ran, so the node is neither
+        # qualified nor quarantined by this run. It keeps its status and is tried again after the usual retry interval.
+        await prog.finish("interrupted")
+        raise SessionInterrupted(f"{kind} qualification of {node['node_id'][:16]} interrupted: connection to the server was lost during {interrupted}; "
+                                 "no record published, the node keeps its status")
     r = ratios(measured, cfg.reference_set or prof.reference_set)
     calibration = prof.name in cfg.calibration_profiles
     retried: list[str] = []

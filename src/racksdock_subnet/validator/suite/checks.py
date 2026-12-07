@@ -30,6 +30,7 @@ class Ctx:
     extra: dict[str, Any] = field(default_factory=dict)
     profile: Profile = field(default_factory=current_profile)
     calibration: bool = False  # the profile's reference values are not confirmed yet: measure and record, never fail on a ratio
+    interrupted: str | None = None  # id of the check during which the connection to the instance was lost for good (run_suite)
 
     @property
     def gpu_count(self) -> int:
@@ -331,6 +332,9 @@ CHECK_NAMES = {
 }
 
 
+CONNECTION_LOST = "connection to the server was lost during this check"
+
+
 def planned_checks(profile, kind: str, only: set[str] | None = None) -> list[str]:
     """Check ids run_suite will execute for this profile/kind (what a progress view can show up front)."""
     out = []
@@ -339,6 +343,15 @@ def planned_checks(profile, kind: str, only: set[str] | None = None) -> list[str
         if profile.enabled(cid) and (only is None or cid in only):
             out.append(cid)
     return out
+
+
+async def _attempt(fn, cid: str, ctx: Ctx) -> CheckResult:
+    try:
+        if fn is q4_dcgm:
+            return await q4_dcgm(ctx, level=ctx.profile.dcgm_level)
+        return await fn(ctx)
+    except Exception as e:
+        return CheckResult(id=cid, name=CHECK_NAMES.get(cid, fn.__name__), passed=False, error=f"{type(e).__name__}: {e}")
 
 
 async def run_suite(ctx: Ctx, kind: str = "full", only: set[str] | None = None, progress=None) -> list[CheckResult]:
@@ -355,17 +368,24 @@ async def run_suite(ctx: Ctx, kind: str = "full", only: set[str] | None = None, 
         if progress is not None:
             await progress.start(cid, CHECK_NAMES.get(cid, fn.__name__))
         t0 = time.perf_counter()
-        try:
-            if fn is q4_dcgm:
-                res = await q4_dcgm(ctx, level=ctx.profile.dcgm_level)
-            else:
-                res = await fn(ctx)
-        except Exception as e:
-            res = CheckResult(id=cid, name=fn.__name__, passed=False, error=f"{type(e).__name__}: {e}")
+        res = await _attempt(fn, cid, ctx)
+        runner = getattr(ctx, "runner", None)
+        if getattr(runner, "dropped", False):
+            # the connection ended under this check, so what it reported is not a result. An instance that still answers gets
+            # the check once more. One that is gone (seen twice on the first real node: a spot server taken back mid-run, which
+            # was recorded as "unparseable dcgmi output" and as eight failed checks) ends the run here: this check and the ones
+            # after it did not run, and none of them is a failure.
+            if await runner.alive():
+                res = await _attempt(fn, cid, ctx)
+            if getattr(runner, "dropped", False):
+                res = CheckResult(id=cid, name=CHECK_NAMES.get(cid, fn.__name__), passed=False, skipped=True, error=CONNECTION_LOST)
+                ctx.interrupted = cid
         res.duration_s = round(time.perf_counter() - t0, 3)
         results.append(res)
         if progress is not None:
             await progress.done(res)
+        if getattr(ctx, "interrupted", None):
+            break
         if cid in ("Q2", "Q3", "Q5") and not res.passed:
             break  # fail fast on identity/SKU/topology
     return results
