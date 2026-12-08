@@ -34,9 +34,57 @@ A command that runs out of time, or a server that never accepted the SSH connect
   `score_tempo` and sets weights with its own hotkey; `last_scoring.json` in the state dir records what it submitted. Every
   validator sees the same signed inputs, so their weights are identical.
 - `racksdock-validator audit`: rebuilds the current snapshot from the public endpoints alone and compares it with the signed
-  one, then compares its own weights with the platform's recorded round. Any difference is printed; none means the platform's
-  snapshot is exactly what its public records say.
+  one, then compares its own weights with the platform's recorded round. It prints everything it compared (below); none of
+  it marked `DIFF` means the platform's snapshot is exactly what its public records say. It reads only and sets no weights.
 - `racksdock-validator all-in-one` (verify + score in one process) remains for local runs and tests only.
+
+## What an audit prints
+
+An example with three nodes:
+
+```
+RacksDock validator audit
+
+Platform
+  address      https://api.racksdock.com
+  signing key  4e4f45b1dab3a51d...  (snapshot signature valid)
+  window       2026-12-08 12:00:00 -> 2026-12-08 13:12:00 UTC  (4320 s = 72 min)
+  utilization  1.000
+
+1. Snapshot against the public records
+  read from the public endpoints: 3 nodes, 2 leases, 169 evidence records (canary 0, inrental 37, probe 132)
+
+  node          miner     tier       rented  available  failed  maint    perf  strikes  check
+  47cb7907be9b  5CypdvKG  container    72.0        0.0     0.0    0.0  0.9989     0.00  same
+  4f6460091899  5CypdvKG  vm           72.0        0.0     0.0    0.0  0.9949     0.00  same
+  71e4f40c4a88  5Da1fhit  container     0.0        0.0    72.0    0.0  0.9949     0.00  same
+  (rented, available, failed, maint: minutes in the window)
+
+  3 nodes compared, 16 values each: no difference
+
+2. Weights
+  node          gate                                                    A      P      R  tier     score
+  47cb7907be9b  passed                                              1.000  0.989  1.000   0.5  0.498900
+  4f6460091899  passed                                              1.000  0.949  1.000   1.0  0.989800
+  71e4f40c4a88  not scored: no attested availability in the window
+  (A availability, P performance, R rented share; score = weighted sum x tier)
+
+  miner           ours    platform  check
+  5CypdvKG  1.00000000  1.00000000  same
+  burn      0.00000000  0.00000000  same
+  nodes scored: ours 2, platform 2 (the same nodes)
+
+Result: snapshot matches the public records; weights match the platform's round
+```
+
+- **Part 1** is the platform's signed snapshot next to the same values built here from the public endpoints (`/v1/nodes`, each
+  node's verification page, `/v1/leases`, `/v1/evidence`). A value the public records do not support shows as
+  `DIFF: <value names>` on the node's line; a node on one side only shows as `DIFF: only in the snapshot` or
+  `DIFF: only in the public records`.
+- **Part 2** is the public scorer run on that snapshot: each node's gate, terms and score, then the weights per miner hotkey
+  next to the round the platform recorded for the same window. The platform keeps one round per window end; when it has
+  none for this window and tempo, the audit says the weights were not compared instead of calling them equal.
+- The exit code is 0 when nothing differs and 1 otherwise, so the command can run from a scheduler.
 
 ## Calibration of a new hardware class
 
