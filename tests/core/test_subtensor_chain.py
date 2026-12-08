@@ -46,6 +46,17 @@ class _FakeSubtensor:
         return types.SimpleNamespace(ok=True)
 
 
+class _Refused:
+    """What SDK 11 returns when the chain rejects an extrinsic: a result that is false and carries the chain's error."""
+
+    success = False
+    message = "Extrinsic failed."
+    error = types.SimpleNamespace(message="SubtensorModule.NeuronNoValidatorPermit", remediation="this hotkey lacks a validator permit on the subnet; wait for the next epoch")
+
+    def __bool__(self):
+        return self.success
+
+
 class _Call:
     def __init__(self, module, function, params):
         self.module, self.function, self.params = module, function, params
@@ -86,3 +97,16 @@ def test_subtensor_chain_commit_neurons_and_weights(fake_sdk):
     ro = build_chain("subtensor", network="test", netuid=596)
     with pytest.raises(RuntimeError, match="signs a transaction"):
         ro.commit("5Fm1", data)
+
+
+def test_weights_the_chain_refuses_raise_with_the_chains_reason(fake_sdk):
+    """The SDK does not raise for a rejected extrinsic (no validator permit, too little stake): it returns a false result."""
+    from racksdock_subnet.core.chainclient import ChainRefused, build_chain
+
+    ch = build_chain("subtensor", network="test", netuid=596, wallet_name="test_vali", wallet_hotkey="vali_hotkey")
+    ch.subtensor.execute_tool = lambda op, args, wallet, **kw: _Refused()
+    with pytest.raises(ChainRefused, match=r"the chain refused the weights: SubtensorModule\.NeuronNoValidatorPermit \(this hotkey lacks a validator permit"):
+        ch.set_weights("5Fval", {2: 1.0})
+    ch.subtensor.execute_tool = lambda op, args, wallet, **kw: types.SimpleNamespace(success=False)  # a result with no reason at all
+    with pytest.raises(ChainRefused, match="no reason given"):
+        ch.set_weights("5Fval", {2: 1.0})
