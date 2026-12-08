@@ -10,5 +10,3 @@ Shared foundation for every other `racksdock-*` repository.
 - `racksdock_subnet.core.nonce`: boot nonce composition `SHA256(tenant_nonce || ssh_host_key || SHA256(user_data))`.
 - `racksdock_subnet.core.userdata`: deterministic cloud-init `#cloud-config` rendering so client, platform and VM compute the same `user_data_hash`.
 - `racksdock_subnet.core.specdata`: loaders for the allowlist, platform list, thresholds and reference sets shipped in `racksdock_subnet.core/spec/`.
-
-Design documents: `/workspace/docs`.
