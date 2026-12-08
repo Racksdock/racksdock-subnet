@@ -49,23 +49,23 @@ def enroll():
 @app.command()
 def audit():
     """Check the platform: rebuild the current scoring snapshot from the public endpoints alone (nodes, verification pages, lease
-    ledger, evidence) and compare, then compare our weights with the platform's own round. Prints the differences; none = honest."""
+    ledger, evidence) and compare, then compare our weights with the platform's own round. Prints what was read, every node
+    compared, every score and weight, and each difference as a DIFF line. Reads only; exit code 1 when anything differs."""
+    from .audit import format_audit
     from .validator import Validator
 
     v = Validator(ValidatorConfig.from_env())
 
     async def go():
         try:
-            return await v.audit()
+            return await v.audit_report()
         finally:
             await v.c.aclose()
 
-    diffs = asyncio.run(go())
-    if diffs:
-        for d in diffs:
-            typer.echo(f"DIFF {d}")
+    report = asyncio.run(go())
+    typer.echo(format_audit(report))
+    if report.diffs:
         raise typer.Exit(code=1)
-    typer.echo("snapshot matches the public records; weights match the platform's round")
 
 
 @app.command("all-in-one")

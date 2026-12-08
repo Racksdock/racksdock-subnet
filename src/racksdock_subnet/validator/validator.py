@@ -14,6 +14,7 @@ import httpx
 from racksdock_subnet.core.chainclient import build_chain
 from racksdock_subnet.core.envelope import SignedEnvelope
 
+from .audit import AuditReport
 from .config import ValidatorConfig
 from .scorer import NodeInputs, Params, TempoResult, score_tempo
 from .weights import set_weights
@@ -110,8 +111,14 @@ class Validator:
         return env.payload
 
     async def audit(self) -> list[str]:
-        """Fetch the snapshot, rebuild its inputs from the public endpoints and report every difference (empty = the platform's
-        snapshot is exactly what its public records say)."""
+        """Every difference the audit found (empty = the platform's snapshot is exactly what its public records say, and its
+        recorded round is what the snapshot scores to)."""
+        return (await self.audit_report()).diffs
+
+    async def audit_report(self) -> AuditReport:
+        """Fetch the snapshot, rebuild its inputs from the public endpoints, score it, and put the result next to the round
+        the platform recorded for the same window. Reads only: no weights are set, nothing is changed."""
+        pub = await self.platform_key()
         payload = await self.fetch_snapshot()
 
         async def fetch_async(path, params):
@@ -128,24 +135,38 @@ class Validator:
         from .snapshot import evidence_window
 
         ws = payload["window_start"]
-        cache[("/v1/leases", (("since", ws),))] = await fetch_async("/v1/leases", {"since": ws})
-        import datetime as dt
-
+        leases = await fetch_async("/v1/leases", {"since": ws})
+        cache[("/v1/leases", (("since", ws),))] = leases
+        records = {"nodes": len(nodes["nodes"]), "leases": len(leases["leases"])}
         for kind, since in evidence_window(dt.datetime.fromisoformat(ws)).items():
             params = {"kind": kind, "since": since, "limit": 1000, "desc": "true"}
-            cache[("/v1/evidence", tuple(sorted((k, str(v)) for k, v in params.items())))] = await fetch_async("/v1/evidence", params)
+            found = await fetch_async("/v1/evidence", params)
+            cache[("/v1/evidence", tuple(sorted((k, str(v)) for k, v in params.items())))] = found
+            records[kind] = len(found["records"])
 
         def fetch_json(path, params):
             key = (path, tuple(sorted((k, str(v)) for k, v in params.items())))
             return cache[key]
 
-        diffs = compare_inputs(inputs_from_snapshot(payload), rebuild_inputs(fetch_json, payload))
+        snapshot_inputs, rebuilt = inputs_from_snapshot(payload), rebuild_inputs(fetch_json, payload)
         result = score_snapshot(payload)
-        rounds = (await fetch_async("/v1/scoring/rounds", {"limit": 5}))["rounds"]
-        mine = next((r for r in rounds if r["window_end"] == payload["window_end"]), None)
-        if mine is not None and (mine["scored"] != result.scored or {k: round(v, 8) for k, v in mine["hotkey_weights"].items()} != {k: round(v, 8) for k, v in result.hotkey_weights.items()}):
-            diffs.append(f"platform round for {payload['window_end']}: scored={mine['scored']} weights={mine['hotkey_weights']} vs ours scored={result.scored} weights={result.hotkey_weights}")
-        return diffs
+        report = AuditReport(platform_url=self.cfg.platform_url, platform_key=pub, payload=payload, records=records, snapshot_inputs=snapshot_inputs,
+                             rebuilt_inputs=rebuilt, result=result, platform_round=None, input_diffs=compare_inputs(snapshot_inputs, rebuilt))
+        # the platform records one round per window end, whatever tempo asked first: only a round of this tempo is comparable
+        rounds = (await fetch_async("/v1/scoring/rounds", {"limit": 500}))["rounds"]
+        at_end = [r for r in rounds if r["window_end"] == payload["window_end"]]
+        mine = next((r for r in at_end if float(r.get("tempo_s") or payload["tempo_s"]) == float(payload["tempo_s"])), None)
+        if mine is None:
+            report.round_note = (f"the platform's round for this window end was recorded for another tempo ({float(at_end[0].get('tempo_s')):g} s)" if at_end
+                                 else "the platform has no round for this window")
+            return report
+        report.platform_round = mine
+        same_weights = {k: round(v, 8) for k, v in mine["hotkey_weights"].items()} == {k: round(v, 8) for k, v in result.hotkey_weights.items()}
+        what = [text for differs, text in ((mine["scored"] != result.scored, "not the same nodes scored"), (not same_weights, "other weights"),
+                                           (round(float(mine.get("burn") or 0.0), 8) != round(result.burn, 8), "another burn")) if differs]
+        if what:
+            report.round_diffs.append(f"platform round for {payload['window_end']}: {', '.join(what)} than this snapshot scores to")
+        return report
 
     async def score_once(self) -> TempoResult:
         payload = await self.fetch_snapshot()

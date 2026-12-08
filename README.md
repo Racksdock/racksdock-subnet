@@ -210,7 +210,7 @@ Every tempo it fetches the signed scoring snapshot, checks the signature against
 
 It logs to the terminal: `validator started` once, then `weights set: {uid: weight}` every tempo. A round that could not set weights is logged as `scoring failed:` with the reason and is tried again at the next tempo. The chain grants a validator permit at the end of an epoch, so a hotkey that was registered and staked a moment ago is refused until then. The last successful round is kept in `~/.racksdock-validator/last_scoring.json`.
 
-To check the platform instead of trusting it, run `racksdock-validator audit` with the same settings. It rebuilds the snapshot from the public records and prints every difference. See [docs/validator.md](docs/validator.md).
+To check the platform instead of trusting it, run `racksdock-validator audit` with the same settings. It rebuilds the snapshot from the public records and prints what it compared: the window, every node with its measured minutes, every score, and its own weights next to the platform's. Anything that differs is marked `DIFF` and the exit code is 1. It only reads; it sets no weights. See [docs/validator.md](docs/validator.md).
 
 ## Repository layout
 
