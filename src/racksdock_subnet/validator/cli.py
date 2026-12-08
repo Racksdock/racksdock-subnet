@@ -13,10 +13,15 @@ from .neuron import Verifier
 app = typer.Typer(help="racksdock validator")
 
 
-def _neuron() -> Verifier:
+def _logging() -> None:
+    """Log to the terminal (stderr): one line per event, with the time. Without it Python shows warnings only."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def _neuron() -> Verifier:
+    _logging()
     return Verifier(ValidatorConfig.from_env())
 
 
@@ -26,6 +31,7 @@ def run():
     Needs a wallet with the validator hotkey and nothing else (docs/04 §6)."""
     from .validator import Validator
 
+    _logging()
     v = Validator(ValidatorConfig.from_env())
     try:
         asyncio.run(v.run())

@@ -25,6 +25,7 @@ def set_weights(chain: ChainClient, validator_hotkey: str, result: TempoResult, 
     total = sum(weights.values())
     if total > 0:
         weights = {u: w / total for u, w in weights.items()}
-    chain.set_weights(validator_hotkey, weights)
+    if not chain.set_weights(validator_hotkey, weights):
+        raise RuntimeError("the chain did not accept the weights")
     log.info("weights set: %s", {u: round(w, 4) for u, w in weights.items()})
     return weights

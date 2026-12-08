@@ -136,6 +136,10 @@ class MockChain:
         return {int(k): v for k, v in self._read()["weights"].get(validator_hotkey, {}).items()}
 
 
+class ChainRefused(RuntimeError):
+    """A transaction was submitted and the chain rejected it."""
+
+
 class SubtensorChain:
     """bittensor SDK (>= 11) wrapper; methods map 1:1 to MockChain. Reads go through the SDK's namespaced reads, registrations
     through a raw `Commitments.set_commitment` call (hotkey-signed, "sha256:..." as one Raw field) and weights through the
@@ -218,8 +222,14 @@ class SubtensorChain:
         total = sum(weights.values()) or 1.0
         mapping = {int(u): float(w) / total for u, w in weights.items() if w > 0}
         res = self.subtensor.execute_tool("set_weights", {"netuid": self.netuid, "weights": mapping}, wallet)
-        ok = getattr(res, "ok", None)
-        return bool(ok if ok is not None else res)
+        accepted = next((getattr(res, a) for a in ("success", "ok") if getattr(res, a, None) is not None), res)
+        if not accepted:
+            # the SDK returns a refusal as a result, not as an exception (no validator permit, too little stake, ...)
+            err = getattr(res, "error", None)
+            reason = getattr(err, "message", None) or getattr(res, "message", None) or "no reason given"
+            hint = getattr(err, "remediation", None)
+            raise ChainRefused(f"the chain refused the weights: {reason}" + (f" ({hint})" if hint else ""))
+        return True
 
     def register(self, hotkey: str, is_validator: bool = False, stake: float = 0.0) -> int:
         raise NotImplementedError("register with btcli (burned_register)")

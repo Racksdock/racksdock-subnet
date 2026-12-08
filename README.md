@@ -208,6 +208,8 @@ RACKSDOCK_WALLET_NAME=<coldkey> RACKSDOCK_WALLET_HOTKEY=<hotkey> \
 
 Every tempo it fetches the signed scoring snapshot, checks the signature against the pinned platform key, runs the scorer and sets weights. The platform key is pinned on first contact in `~/.racksdock-validator`; set `RACKSDOCK_PLATFORM_PUBKEY` to pin it yourself.
 
+It logs to the terminal: `validator started` once, then `weights set: {uid: weight}` every tempo. A round that could not set weights is logged as `scoring failed:` with the reason and is tried again at the next tempo. The chain grants a validator permit at the end of an epoch, so a hotkey that was registered and staked a moment ago is refused until then. The last successful round is kept in `~/.racksdock-validator/last_scoring.json`.
+
 To check the platform instead of trusting it, run `racksdock-validator audit` with the same settings. It rebuilds the snapshot from the public records and prints every difference. See [docs/validator.md](docs/validator.md).
 
 ## Repository layout
