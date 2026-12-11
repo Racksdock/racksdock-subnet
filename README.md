@@ -33,7 +33,7 @@ RacksDock turns independently operated 8× NVIDIA B300 servers into a rental mar
 - **Validators** score every node from the signed verification records with one deterministic scorer and set weights on chain.
 - **Renters** launch a server from the [console](https://racksdock.com), the REST API or the `racksdock` command-line client.
 
-**Status:** live on the Bittensor test network (netuid 596). Not yet on mainnet.
+**Status:** Bittensor mainnet, netuid 86.
 
 ## How it works
 
@@ -167,12 +167,12 @@ The scorer is a pure function in [`scorer.py`](src/racksdock_subnet/validator/sc
 
 ## Quick start for miners
 
-The full guide is [docs/miner.md](docs/miner.md). The short version for the test network:
+The full guide is [docs/miner.md](docs/miner.md). The short version:
 
 ```bash
 # 1. On the machine that holds your wallet: install the tools and register the hotkey
 pip install "racksdock-subnet[chain] @ git+https://github.com/Racksdock/racksdock-subnet"
-btcli subnets register --netuid 596 --network test --wallet <coldkey> --wallet-hotkey <hotkey>
+btcli subnets register --netuid 86 --network finney --wallet <coldkey> --wallet-hotkey <hotkey>
 
 # 2. On the GPU server, as root: prepare the host (DEPLOYMENT is vm, container or dual)
 mkdir -p /root/racksdock && cd /root/racksdock
@@ -184,7 +184,7 @@ DEPLOYMENT=container PLATFORM_URL=https://api.racksdock.com PROFILE=b300x8 MINER
 
 # 3. On the wallet machine: prove the GPUs, commit on chain and register the node
 RACKSDOCK_PLATFORM_URL=https://api.racksdock.com RACKSDOCK_HOTKEY=<ss58> \
-RACKSDOCK_CHAIN=subtensor RACKSDOCK_CHAIN_NETWORK=test RACKSDOCK_NETUID=596 \
+RACKSDOCK_CHAIN=subtensor RACKSDOCK_CHAIN_NETWORK=finney RACKSDOCK_NETUID=86 \
 RACKSDOCK_WALLET_NAME=<coldkey> RACKSDOCK_WALLET_HOTKEY=<hotkey> \
   racksdock-miner bootstrap --host-pubkey <host key>
 ```
@@ -201,7 +201,7 @@ A validator needs a registered hotkey with a validator permit. It needs no GPU, 
 pip install "racksdock-subnet[chain] @ git+https://github.com/Racksdock/racksdock-subnet"
 
 RACKSDOCK_PLATFORM_URL=https://api.racksdock.com RACKSDOCK_HOTKEY=<ss58> \
-RACKSDOCK_CHAIN=subtensor RACKSDOCK_CHAIN_NETWORK=test RACKSDOCK_NETUID=596 \
+RACKSDOCK_CHAIN=subtensor RACKSDOCK_CHAIN_NETWORK=finney RACKSDOCK_NETUID=86 \
 RACKSDOCK_WALLET_NAME=<coldkey> RACKSDOCK_WALLET_HOTKEY=<hotkey> \
   racksdock-validator run
 ```
