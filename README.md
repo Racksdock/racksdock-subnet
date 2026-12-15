@@ -31,7 +31,7 @@ RacksDock turns independently operated 8× NVIDIA B300 servers into a rental mar
 - **Miners** connect 8× B300 servers and earn subnet emissions for capacity that is verified, available and rented.
 - **The verifier** proves that each server is genuine with NVIDIA GPU attestation, measures its full specification from inside a real rental, and keeps checking that it is available and unchanged.
 - **Validators** score every node from the signed verification records with one deterministic scorer and set weights on chain.
-- **Renters** launch a server from the [console](https://racksdock.com), the REST API or the `racksdock` command-line client.
+- **Renters** launch a server from the [console](https://racksdock.com) or the REST API.
 
 **Status:** Bittensor mainnet, netuid 86.
 
@@ -56,7 +56,7 @@ flowchart LR
 2. **Verify.** The verifier rents the node through the public API, exactly as a customer would, using the `verify` image. It runs the admission test and the qualification suite, and publishes signed records.
 3. **Keep checking.** A qualified node is listed. Idle nodes receive random canary rentals. Rented nodes receive attestation and health challenges that expose no tenant data.
 4. **Score.** Every tempo the platform publishes a signed scoring snapshot built from those records. Each validator checks the signature, runs the same scorer and sets weights. `racksdock-validator audit` rebuilds the snapshot from the public endpoints alone, so anyone can check the platform.
-5. **Rent.** A renter launches an instance. The `racksdock ssh` client verifies the GPU attestation again on the renter's machine and pins the attested SSH host key before it connects.
+5. **Rent.** A renter launches an instance and connects over SSH with their own key.
 
 ## Repositories
 
@@ -64,7 +64,6 @@ flowchart LR
 |---|---|---|
 | **racksdock-subnet** (this one) | Protocol, attestation verifier, validator and miner software | MIT |
 | [racksdock-node](https://github.com/Racksdock/racksdock-node) | Host agent, node agent and image tooling that run on the miner's server | MIT |
-| [racksdock-platform](https://github.com/Racksdock/racksdock-platform) | Marketplace API and the `racksdock` command-line client | Source-available |
 
 ## Hardware requirements
 
@@ -229,13 +228,12 @@ Command-line entry points: `racksdock-miner`, `racksdock-validator`, `racksdock-
 
 ## Development
 
-The test suite uses the two sibling repositories. Python 3.11 or newer is required.
+The development install uses the sibling node repository. Python 3.11 or newer is required.
 
 ```bash
 git clone https://github.com/Racksdock/racksdock-subnet
 git clone https://github.com/Racksdock/racksdock-node
-git clone https://github.com/Racksdock/racksdock-platform
-pip install -e racksdock-subnet -e racksdock-node -e racksdock-platform
+pip install -e racksdock-subnet -e racksdock-node
 pip install -e "racksdock-subnet[test,dev]"
 
 cd racksdock-subnet
