@@ -160,9 +160,10 @@ def test_a_platform_that_does_not_follow_the_schedule_is_named_in_the_log(two_ve
     assert _weights(v) == {"5Fm1": 0.5882, "5Fm2": 0.4118}
 
 
-def test_verifying_and_scoring_in_one_process_follows_the_same_schedule(two_versions, tmp_path):
+def test_verifying_and_scoring_in_one_process_follows_the_same_schedule(two_versions, tmp_path, monkeypatch):
     from racksdock_subnet.validator.neuron import Verifier
 
+    monkeypatch.setenv("RACKSDOCK_TRUST_MODE", "prod")
     v = Verifier(ValidatorConfig(state_dir=tmp_path / "state", chain_kind="mock", chain_file=tmp_path / "chain.json", hotkey="5Gval", tempo_s=4320))
     v.chain.register("5Gval", is_validator=True)
     v.chain.register("5Fm1")
