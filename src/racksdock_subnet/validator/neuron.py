@@ -17,7 +17,8 @@ from .config import ValidatorConfig
 from .inrental import check_instance, probe_lease
 from .platform import PlatformClient
 from .qualify import SessionInterrupted, Sessions, qualify_node
-from .scorer import Params, score_tempo
+from .rules import rules_at
+from .scorer import score_tempo
 from .snapshot import build_inputs, evidence_window
 from .weights import set_weights
 
@@ -204,15 +205,16 @@ class Verifier:
                 verification[n["node_id"]] = await self.platform.node_verification(n["node_id"])
             except RuntimeError:
                 verification[n["node_id"]] = {}
-        params = Params()
-        inputs = build_inputs(nodes, leases, evidence, verification, window_start, now, self.key.public.hex)
+        rules = rules_at(window_start)
+        inputs = build_inputs(nodes, leases, evidence, verification, window_start, now, self.key.public.hex, rules.params)
         rented = sum(i.minutes_rented for i in inputs)
         avail = sum(i.minutes_available for i in inputs)
         util = rented / (rented + avail) if (rented + avail) > 0 else 0.0
-        result = score_tempo(inputs, now, tempo_s / 60, params, utilization_7d=util)
+        result = score_tempo(inputs, now, tempo_s / 60, rules.params, utilization_7d=util)
         weights = set_weights(self.chain, self.cfg.hotkey, result)
         await self.platform.publish("scoring", {"window_start": window_start.isoformat(), "window_end": now.isoformat(), "scores": result.scores, "scored": result.scored,
-                                                "hotkey_weights": result.hotkey_weights, "burn": result.burn, "details": result.details, "weights": {str(k): v for k, v in weights.items()}})
+                                                "hotkey_weights": result.hotkey_weights, "burn": result.burn, "details": result.details, "weights": {str(k): v for k, v in weights.items()},
+                                                "rules_version": rules.version})
         return result
 
     async def reclaim_own_instances(self) -> None:

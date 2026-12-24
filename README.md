@@ -164,6 +164,20 @@ S = (w_A × A + w_P × P + w_R × R) × tier
 
 The scorer is a pure function in [`scorer.py`](src/racksdock_subnet/validator/scorer.py). Every validator gets the same signed inputs, so every validator computes the same weights. `tests/validator/vectors/` holds the test vectors that every implementation must reproduce.
 
+### Rule versions
+
+The scoring rules have a version number. The rules described above are version 1.
+
+| Version | In force | Change |
+|---|---|---|
+| 1 | From the start of the subnet | The gate and the score described above |
+
+- A change of the rules is a new version with a start date. It is published here and in the [changelog](CHANGELOG.md) before that date, and the platform announces it in every signed snapshot.
+- All validators switch in the same window: the first one that starts on or after the start date. Time before the start date is never scored with the new rules.
+- A validator that does not have the announced version warns in every round. From the start date on it sets no weights until it is updated, because they would differ from everybody else's.
+
+The schedule is in [`rules.py`](src/racksdock_subnet/validator/rules.py).
+
 ## Quick start for miners
 
 The full guide is [docs/miner.md](docs/miner.md). The short version:
@@ -209,7 +223,13 @@ Every tempo it fetches the signed scoring snapshot, checks the signature against
 
 It logs to the terminal: `validator started` once, then `weights set: {uid: weight}` every tempo. A round that could not set weights is logged as `scoring failed:` with the reason and is tried again at the next tempo. The chain grants a validator permit at the end of an epoch, so a hotkey that was registered and staked a moment ago is refused until then. The last successful round is kept in `~/.racksdock-validator/last_scoring.json`.
 
-To check the platform instead of trusting it, run `racksdock-validator audit` with the same settings. It rebuilds the snapshot from the public records and prints what it compared: the window, every node with its measured minutes, every score, and its own weights next to the platform's. Anything that differs is marked `DIFF` and the exit code is 1. It only reads; it sets no weights. See [docs/validator.md](docs/validator.md).
+To update, install the new code and start the validator again. A plain `pip install --upgrade` keeps the old code while the version number is the same, so use:
+
+```bash
+pip install --force-reinstall --no-deps "racksdock-subnet[chain] @ git+https://github.com/Racksdock/racksdock-subnet"
+```
+
+To check the platform instead of trusting it, run `racksdock-validator audit` with the same settings. It rebuilds the snapshot from the public records and prints what it compared: the window, the version of the scoring rules, every node with its measured minutes, every score, and its own weights next to the platform's. Anything that differs is marked `DIFF` and the exit code is 1. It only reads; it sets no weights. See [docs/validator.md](docs/validator.md).
 
 ## Repository layout
 
@@ -218,7 +238,7 @@ src/racksdock_subnet/
   core/        schemas for every record and message, canonical JSON, Ed25519 envelopes, node identity, boot-nonce composition,
                cloud-init rendering, spec data (allowlist, thresholds, reference sets, profiles), chain client
   verifier/    NVIDIA GPU attestation: evidence collection and verification, SKU allowlist
-  validator/   admission test, qualification suite, canaries, in-rental checks, scorer, weights
+  validator/   admission test, qualification suite, canaries, in-rental checks, scorer, rule versions, weights
   miner/       identity bootstrap, on-chain commitment, registration, maintenance announcements
 tests/         one directory per subpackage; tests/validator/vectors/ holds the scorer test vectors
 docs/          one guide per subpackage
@@ -249,10 +269,11 @@ pytest
 | [docs/validator.md](docs/validator.md) | Verifier and validator roles, audit, calibration of new hardware |
 | [docs/verifier.md](docs/verifier.md) | GPU attestation: what a pass means, NVIDIA's tools, settings |
 | [docs/core.md](docs/core.md) | Shared schemas, signatures, identity and nonce composition |
+| [CHANGELOG.md](CHANGELOG.md) | What changed, and when new scoring rules start |
 
 ## Contributing
 
-Bug reports and pull requests are welcome through GitHub issues and pull requests. Before you open a pull request, make sure `ruff check src tests` and `pytest` pass. A change to the scorer must come with updated test vectors.
+Bug reports and pull requests are welcome through GitHub issues and pull requests. Before you open a pull request, make sure `ruff check src tests` and `pytest` pass. A change of the scoring rules is a new version with a start date and its own test vectors: see [docs/validator.md](docs/validator.md#changing-the-rules).
 
 ## License
 

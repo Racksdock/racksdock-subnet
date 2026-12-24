@@ -8,7 +8,8 @@ The validator neuron (docs/03, docs/04). It never trusts the platform's verdicts
 - `admission.py`: the four admission demonstrations (provision, deliver, recover, clean).
 - `canary.py`: Poisson-scheduled idle canaries and post-rental readiness canaries.
 - `inrental.py`: 10-minute attestation + allowlisted health challenges and reachability probes for tenant instances.
-- `scorer.py`: `score_tempo(snapshot, params)` — the only scoring implementation; `tests/vectors/` holds test vectors every fork must reproduce.
+- `scorer.py`: `score_tempo(inputs, now, tempo_minutes, params, utilization)`, the only scoring implementation.
+- `rules.py`: the versions of the scoring rules with their start dates. `tests/validator/vectors/rules_v<N>.json` holds the test vectors of each version, which every fork must reproduce.
 - `neuron.py`: the verifier loop. `validator.py`: the validator. `cli.py`: `racksdock-validator verify | run | audit | all-in-one | enroll | qualify | canary | score`.
 
 Modes: `RACKSDOCK_CHAIN=subtensor|mock` (`mock` is a JSON file, for tests and local runs).
@@ -38,6 +39,35 @@ A command that runs out of time, or a server that never accepted the SSH connect
   it marked `DIFF` means the platform's snapshot is exactly what its public records say. It reads only and sets no weights.
 - `racksdock-validator all-in-one` (verify + score in one process) remains for local runs and tests only.
 
+## Rule versions
+
+`SCHEDULE` in `rules.py` lists every version of the scoring rules: number, start date, parameters and one line that says what
+changes. The platform builds a snapshot with the version in force when the window starts, and signs two fields into it:
+
+| Field | Meaning |
+|---|---|
+| `rules_version` | The version the inputs were counted with, and the one to score them with. A snapshot without the field is version 1 |
+| `next_rules` | `version`, `starts_at` and `change` of the next version from the day it is published, otherwise `null` |
+
+`GET /v1/scoring/params` shows the same two fields next to the parameters in force. What `racksdock-validator run` does:
+
+| Case | Weights | Log |
+|---|---|---|
+| It has the version the snapshot names | Set | `scoring: ... rules version 1` |
+| The next version is announced and it does not have it | Set | A warning in every round: `scoring rules version 2 start at ..., and this software has only up to version 1: update racksdock-subnet before then` |
+| It does not have the version the snapshot names | Not set | `scoring failed: the platform scored this window with rules version 2, and this software has only up to version 1` |
+| The snapshot does not follow the published schedule | Set, with the version the snapshot names | A warning in every round; `audit` shows it as `DIFF` |
+
+### Changing the rules
+
+1. Give `Params` a new field whose default keeps the rules as they were. The defaults are version 1.
+2. Add a version to `SCHEDULE` that sets the field, with a start date that leaves validators time to update. A window is scored
+   with the version in force when it starts, so new rules never count time from before their start date.
+3. Add `tests/validator/vectors/rules_v<N>.json`. The tests ask for one file per version.
+4. List the change in `CHANGELOG.md` and in the table in the README.
+
+A published version is never edited: `test_rules.py` compares each one with its vectors.
+
 ## What an audit prints
 
 An example with three nodes:
@@ -50,6 +80,7 @@ Platform
   signing key  4e4f45b1dab3a51d...  (snapshot signature valid)
   window       2026-12-08 12:00:00 -> 2026-12-08 13:12:00 UTC  (4320 s = 72 min)
   utilization  1.000
+  rules        version 1
 
 1. Snapshot against the public records
   read from the public endpoints: 3 nodes, 2 leases, 169 evidence records (canary 0, inrental 37, probe 132)
@@ -77,6 +108,8 @@ Platform
 Result: snapshot matches the public records; weights match the platform's round
 ```
 
+- **`rules`** is the version of the scoring rules the snapshot was built with. When another version is announced, a `next rules`
+  line shows its start date and what changes. A version other than the published one for this window is a `DIFF`.
 - **Part 1** is the platform's signed snapshot next to the same values built here from the public endpoints (`/v1/nodes`, each
   node's verification page, `/v1/leases`, `/v1/evidence`). A value the public records do not support shows as
   `DIFF: <value names>` on the node's line; a node on one side only shows as `DIFF: only in the snapshot` or
@@ -84,7 +117,8 @@ Result: snapshot matches the public records; weights match the platform's round
 - **Part 2** is the public scorer run on that snapshot: each node's gate, terms and score, then the weights per miner hotkey
   next to the round the platform recorded for the same window. The platform keeps one round per window end; when it has
   none for this window and tempo, the audit says the weights were not compared instead of calling them equal.
-- The exit code is 0 when nothing differs and 1 otherwise, so the command can run from a scheduler.
+- The exit code is 0 when nothing differs and 1 otherwise, so the command can run from a scheduler. It is also 1 when this software
+  is too old for the rules the snapshot names; the audit then prints that instead of a report.
 
 ## Calibration of a new hardware class
 

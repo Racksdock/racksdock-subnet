@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from .scorer import NodeInputs, decayed_strikes
+from .scorer import NodeInputs, Params, decayed_strikes
 
 
 def _ts(s: str) -> dt.datetime:
@@ -27,8 +27,9 @@ def evidence_window(window_start: dt.datetime) -> dict[str, str]:
 
 
 def build_inputs(nodes: list[dict], leases: list[dict], evidence: list[dict], verification: dict[str, dict], window_start: dt.datetime, window_end: dt.datetime,
-                 validator_key: str) -> list[NodeInputs]:
-    """nodes/leases from the validator endpoints; evidence = canary + inrental + probe records in the window (all validators pooled)."""
+                 validator_key: str, params: Params = Params()) -> list[NodeInputs]:
+    """nodes/leases from the validator endpoints; evidence = canary + inrental + probe records in the window (all validators pooled);
+    params = the rules in force for the window (rules.py)."""
     tempo_minutes = (window_end - window_start).total_seconds() / 60
     out = []
     inrental_by_instance: dict[str, list[dict]] = {}
@@ -96,7 +97,7 @@ def build_inputs(nodes: list[dict], leases: list[dict], evidence: list[dict], ve
             available, failed_min = 0.0, 0.0  # no evidence of availability -> no idle pay
         failed_min += offline_total
         ver = verification.get(nid, {})
-        strikes = decayed_strikes([{"at": s["at"], "weight": s["weight"]} for s in ver.get("strikes", [])], window_end)
+        strikes = decayed_strikes([{"at": s["at"], "weight": s["weight"]} for s in ver.get("strikes", [])], window_end, params.strike_decay_days)
         can_total = ver.get("canaries", {}).get("total") or 0
         can_pass = ver.get("canaries", {}).get("passed") or 0
         out.append(NodeInputs(

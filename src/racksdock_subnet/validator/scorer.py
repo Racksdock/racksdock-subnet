@@ -10,8 +10,11 @@ from dataclasses import dataclass, field
 from racksdock_subnet.core.profile import deployment_factor
 
 
-@dataclass
+@dataclass(frozen=True)
 class Params:
+    """The numbers of the scoring rules. The defaults are version 1 and stay version 1: other values belong to a later version in
+    the schedule (rules.py)."""
+
     w_a: float = 0.50
     w_p: float = 0.20
     w_r: float = 0.30

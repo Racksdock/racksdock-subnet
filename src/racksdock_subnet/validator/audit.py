@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import asdict, dataclass, field
 
+from .rules import Rules, latest
 from .scorer import NodeInputs, TempoResult
 
 MATCH = "snapshot matches the public records; weights match the platform's round"
@@ -16,18 +17,20 @@ class AuditReport:
     platform_url: str
     platform_key: str
     payload: dict                         # the signed snapshot, signature already checked against platform_key
+    rules: Rules                          # the version of the scoring rules the snapshot names
     records: dict[str, int]               # public records read: nodes, leases, and evidence per kind
     snapshot_inputs: list[NodeInputs]
     rebuilt_inputs: list[NodeInputs]      # the same inputs, built here from the public endpoints alone
     result: TempoResult                   # this validator's scoring of the snapshot
     platform_round: dict | None           # the platform's own recorded scoring of this window, when it has one
     round_note: str = ""                  # why there is no comparable round
+    rules_diffs: list[str] = field(default_factory=list)  # the snapshot does not follow the published schedule of rules
     input_diffs: list[str] = field(default_factory=list)
     round_diffs: list[str] = field(default_factory=list)
 
     @property
     def diffs(self) -> list[str]:
-        return self.input_diffs + self.round_diffs
+        return self.rules_diffs + self.input_diffs + self.round_diffs
 
     @property
     def verdict(self) -> str:
@@ -63,6 +66,17 @@ def _table(rows: list[list[str]], right: frozenset[int] = frozenset()) -> list[s
     return ["  " + "  ".join(c.rjust(w) if i in right else c.ljust(w) for i, (c, w) in enumerate(zip(r, widths, strict=True))).rstrip() for r in rows]
 
 
+def _rules_lines(r: AuditReport) -> list[str]:
+    since = f", in force since {_time(r.rules.starts_at.isoformat())} UTC" if r.rules.starts_at else ""
+    out = [f"  rules        version {r.rules.version}{since}"]
+    upcoming = r.payload.get("next_rules")
+    if upcoming:
+        out.append(f"  next rules   version {upcoming['version']} from {_time(upcoming['starts_at'])} UTC: {upcoming['change']}")
+        if upcoming["version"] > latest().version:
+            out.append("               this software does not have it yet: update racksdock-subnet before then")
+    return out + [f"  DIFF {d}" for d in r.rules_diffs]
+
+
 def format_audit(r: AuditReport) -> str:
     p = r.payload
     tempo_s = float(p["tempo_s"])
@@ -71,7 +85,7 @@ def format_audit(r: AuditReport) -> str:
            f"  address      {r.platform_url}",
            f"  signing key  {r.platform_key[:16]}...  (snapshot signature valid)",
            f"  window       {_time(p['window_start'])} -> {_time(p['window_end'])} UTC  ({tempo_s:g} s = {tempo_s / 60:g} min)",
-           f"  utilization  {float(p.get('utilization_7d', 0.0)):.3f}", ""]
+           f"  utilization  {float(p.get('utilization_7d', 0.0)):.3f}", *_rules_lines(r), ""]
 
     out.append("1. Snapshot against the public records")
     kinds = ", ".join(f"{k} {v}" for k, v in r.records.items() if k not in ("nodes", "leases"))

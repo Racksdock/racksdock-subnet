@@ -1,6 +1,4 @@
 import datetime as dt
-import json
-from pathlib import Path
 
 from racksdock_subnet.validator.scorer import NodeInputs, Params, adaptive_weights, decayed_strikes, score_tempo
 
@@ -54,14 +52,3 @@ def test_adaptive_weights_and_strike_decay():
     assert abs(wa - 0.35) < 1e-9 and abs(wr - 0.45) < 1e-9
     strikes = [{"at": "2026-10-05T12:00:00Z", "weight": 1.0}, {"at": "2026-09-01T00:00:00Z", "weight": 1.0}]
     assert abs(decayed_strikes(strikes, NOW) - 0.5) < 1e-9
-
-
-def test_vectors_are_reproduced():
-    """Test vectors every scorer fork must reproduce. Regenerate only with a documented scoring change."""
-    vec_path = Path(__file__).parent / "vectors" / "tempo_basic.json"
-    nodes = [node("a", "hk1", 72, 0), node("b", "hk2", 30, 42), node("c", "hk3", 0, 72, perf=0.93), node("d", "hk3", 0, 0), node("e", "hk4", 72, 0, perf=0.88)]
-    r = score_tempo(nodes, NOW, 72, Params())
-    got = {"scores": r.scores, "scored": r.scored, "hotkey_weights": r.hotkey_weights, "burn": r.burn}
-    if not vec_path.exists():
-        vec_path.write_text(json.dumps(got, indent=1, sort_keys=True))
-    assert json.loads(vec_path.read_text()) == json.loads(json.dumps(got))

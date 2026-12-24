@@ -16,7 +16,8 @@ from racksdock_subnet.core.envelope import SignedEnvelope
 
 from .audit import AuditReport
 from .config import ValidatorConfig
-from .scorer import NodeInputs, Params, TempoResult, score_tempo
+from .rules import latest, rules_of, schedule_difference, update_notice
+from .scorer import NodeInputs, TempoResult, score_tempo
 from .weights import set_weights
 
 log = logging.getLogger("racksdock.validator")
@@ -29,10 +30,10 @@ def inputs_from_snapshot(payload: dict) -> list[NodeInputs]:
 
 
 def score_snapshot(payload: dict, now: dt.datetime | None = None) -> TempoResult:
-    """The deterministic part: the public scorer over the snapshot's inputs and parameters."""
+    """The deterministic part: the public scorer over the snapshot's inputs, with the version of the rules the snapshot names."""
     now = now or dt.datetime.fromisoformat(payload["window_end"])
     inputs = inputs_from_snapshot(payload)
-    return score_tempo(inputs, now, float(payload["tempo_s"]) / 60, Params(), utilization_7d=float(payload.get("utilization_7d", 0.0)))
+    return score_tempo(inputs, now, float(payload["tempo_s"]) / 60, rules_of(payload).params, utilization_7d=float(payload.get("utilization_7d", 0.0)))
 
 
 def rebuild_inputs(fetch_json, payload: dict) -> list[NodeInputs]:
@@ -58,7 +59,7 @@ def rebuild_inputs(fetch_json, payload: dict) -> list[NodeInputs]:
     for kind, since in evidence_window(window_start).items():
         evidence += fetch_json("/v1/evidence", {"kind": kind, "since": since, "limit": 1000, "desc": "true"})["records"]
     evidence.sort(key=lambda e: e["id"])
-    return build_inputs(nodes, leases, evidence, verification, window_start, window_end, "")
+    return build_inputs(nodes, leases, evidence, verification, window_start, window_end, "", rules_of(payload).params)
 
 
 def compare_inputs(snapshot_inputs: list[NodeInputs], rebuilt: list[NodeInputs]) -> list[str]:
@@ -150,8 +151,10 @@ class Validator:
 
         snapshot_inputs, rebuilt = inputs_from_snapshot(payload), rebuild_inputs(fetch_json, payload)
         result = score_snapshot(payload)
-        report = AuditReport(platform_url=self.cfg.platform_url, platform_key=pub, payload=payload, records=records, snapshot_inputs=snapshot_inputs,
-                             rebuilt_inputs=rebuilt, result=result, platform_round=None, input_diffs=compare_inputs(snapshot_inputs, rebuilt))
+        off_schedule = schedule_difference(payload)
+        report = AuditReport(platform_url=self.cfg.platform_url, platform_key=pub, payload=payload, rules=rules_of(payload), records=records,
+                             snapshot_inputs=snapshot_inputs, rebuilt_inputs=rebuilt, result=result, platform_round=None,
+                             rules_diffs=[off_schedule] if off_schedule else [], input_diffs=compare_inputs(snapshot_inputs, rebuilt))
         # the platform records one round per window end, whatever tempo asked first: only a round of this tempo is comparable
         rounds = (await fetch_async("/v1/scoring/rounds", {"limit": 500}))["rounds"]
         at_end = [r for r in rounds if r["window_end"] == payload["window_end"]]
@@ -170,15 +173,20 @@ class Validator:
 
     async def score_once(self) -> TempoResult:
         payload = await self.fetch_snapshot()
+        rules = rules_of(payload)  # raises when this software is too old for the window: no weights, and the log says why
+        for note in (update_notice(payload), schedule_difference(payload)):
+            if note:
+                log.warning("%s", note)
         result = score_snapshot(payload)
         weights = set_weights(self.chain, self.cfg.hotkey, result)
         (self.cfg.state_dir / "last_scoring.json").write_text(json.dumps({"window_end": payload["window_end"], "scores": result.scores, "scored": result.scored,
-                                                                            "hotkey_weights": result.hotkey_weights, "burn": result.burn, "weights": {str(k): v for k, v in weights.items()}}, indent=1))
-        log.info("scoring: %d node(s), scored %s, burn %.4f, weights %s", len(result.scores), [n[:16] for n in result.scored], result.burn, weights)
+                                                                            "hotkey_weights": result.hotkey_weights, "burn": result.burn, "weights": {str(k): v for k, v in weights.items()},
+                                                                            "rules_version": rules.version}, indent=1))
+        log.info("scoring: %d node(s), scored %s, burn %.4f, weights %s, rules version %d", len(result.scores), [n[:16] for n in result.scored], result.burn, weights, rules.version)
         return result
 
     async def run(self) -> None:
-        log.info("validator started: hotkey=%s platform=%s tempo=%ss", self.cfg.hotkey, self.cfg.platform_url, int(self.cfg.tempo_s))
+        log.info("validator started: hotkey=%s platform=%s tempo=%ss, has scoring rules up to version %d", self.cfg.hotkey, self.cfg.platform_url, int(self.cfg.tempo_s), latest().version)
         while not self._stop.is_set():
             t0 = time.time()
             try:

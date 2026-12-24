@@ -52,6 +52,7 @@ def audit():
     ledger, evidence) and compare, then compare our weights with the platform's own round. Prints what was read, every node
     compared, every score and weight, and each difference as a DIFF line. Reads only; exit code 1 when anything differs."""
     from .audit import format_audit
+    from .rules import UnknownRules
     from .validator import Validator
 
     v = Validator(ValidatorConfig.from_env())
@@ -62,7 +63,11 @@ def audit():
         finally:
             await v.c.aclose()
 
-    report = asyncio.run(go())
+    try:
+        report = asyncio.run(go())
+    except UnknownRules as e:
+        typer.echo(f"The audit cannot run: {e}")
+        raise typer.Exit(code=1)
     typer.echo(format_audit(report))
     if report.diffs:
         raise typer.Exit(code=1)

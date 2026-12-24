@@ -9,10 +9,11 @@ from typer.testing import CliRunner
 
 from racksdock_subnet.core.envelope import SignedEnvelope
 from racksdock_subnet.core.keys import SigningKey
-from racksdock_subnet.validator import cli
+from racksdock_subnet.validator import cli, rules
 from racksdock_subnet.validator import validator as validator_module
 from racksdock_subnet.validator.audit import MATCH, MATCH_NO_ROUND, format_audit
 from racksdock_subnet.validator.config import ValidatorConfig
+from racksdock_subnet.validator.scorer import Params
 from racksdock_subnet.validator.validator import Validator, rebuild_inputs, score_snapshot
 
 START, END, TEMPO = "2026-12-08T13:42:00+00:00", "2026-12-08T14:03:00+00:00", 1260.0
@@ -34,7 +35,8 @@ class Platform:
                    "offline_since": "2026-12-08T09:00:00Z"},
         }
         self.hidden: set[str] = set()      # nodes the public listing leaves out
-        self.payload = {"schema": "racksdock.scoring-snapshot.v1", "window_start": START, "window_end": END, "tempo_s": TEMPO, "utilization_7d": 0.0}
+        self.payload = {"schema": "racksdock.scoring-snapshot.v1", "window_start": START, "window_end": END, "tempo_s": TEMPO, "utilization_7d": 0.0,
+                        **rules.rules_fields(dt.datetime.fromisoformat(START))}
         self.payload["inputs"] = [asdict(i) for i in rebuild_inputs(self.public, self.payload)]
         res = score_snapshot(self.payload)
         self.rounds = [{"window_start": START, "window_end": END, "tempo_s": TEMPO, "scored": res.scored, "hotkey_weights": res.hotkey_weights, "burn": res.burn}]
@@ -92,6 +94,7 @@ def test_an_honest_platform_is_shown_in_full_and_passes(run_audit):
     assert res.exit_code == 0, out
     assert "address      https://platform.example" in out and "(snapshot signature valid)" in out
     assert "window       2026-12-08 13:42:00 -> 2026-12-08 14:03:00 UTC  (1260 s = 21 min)" in out
+    assert _row(out, "rules  ") == ["rules", "version 1"] and "next rules" not in out
     assert "read from the public endpoints: 3 nodes, 0 leases, 0 evidence records (canary 0, inrental 0, probe 0)" in out
     # every node, with the values that were compared
     assert _row(out, "a1a1a1a1a1a1  5CypdvKG  vm") == ["a1a1a1a1a1a1", "5CypdvKG", "vm", "0.0", "21.0", "0.0", "0.0", "0.9949", "0.00", "same"]
@@ -114,6 +117,42 @@ def test_a_value_the_public_records_do_not_support_is_named(platform, run_audit)
     assert _row(res.output, "b2b2b2b2b2b2  5Da1fhit")[-1] == "DIFF: perf" and _row(res.output, "a1a1a1a1a1a1  5CypdvKG")[-1] == "same"
     assert "3 nodes compared, 16 values each: 1 difference" in res.output and "DIFF sha256:b2b2b2b2b perf: snapshot=1.0 public=0.9975" in res.output
     assert res.output.rstrip().endswith("Result: 2 differences found (the DIFF lines above)")  # the value, and the weights it moves
+
+
+def _with_version_2_from(monkeypatch, starts_at: str) -> None:
+    v2 = rules.Rules(version=2, params=Params(w_a=0.4, w_r=0.4), change="rented time counts more", starts_at=dt.datetime.fromisoformat(starts_at))
+    monkeypatch.setattr(rules, "SCHEDULE", (*rules.SCHEDULE, v2))
+
+
+def test_the_rules_in_force_and_the_next_ones_are_shown(platform, run_audit, monkeypatch):
+    _with_version_2_from(monkeypatch, "2026-12-12T00:00:00+00:00")
+    platform.payload.update(rules.rules_fields(dt.datetime.fromisoformat(START)))
+    res = run_audit()
+    assert res.exit_code == 0 and _row(res.output, "rules  ") == ["rules", "version 1"]
+    assert _row(res.output, "next rules") == ["next rules", "version 2 from 2026-12-12 00:00:00 UTC: rented time counts more"]
+    assert "this software does not have it yet" not in res.output
+
+
+def test_an_auditor_without_the_next_rules_is_told_to_update(platform, run_audit):
+    platform.payload["next_rules"] = {"version": 2, "starts_at": "2026-12-12T00:00:00+00:00", "change": "rented time counts more"}
+    res = run_audit()
+    assert res.exit_code == 0 and "this software does not have it yet: update racksdock-subnet before then" in res.output
+
+
+def test_a_platform_that_keeps_old_rules_after_the_start_date_is_a_difference(platform, run_audit, monkeypatch):
+    """The published schedule has version 2 from noon; the platform still built the afternoon's snapshot with version 1."""
+    _with_version_2_from(monkeypatch, "2026-12-08T12:00:00+00:00")
+    res = run_audit()
+    assert res.exit_code == 1 and _row(res.output, "rules  ") == ["rules", "version 1"]
+    assert "DIFF rules: the snapshot was built with version 1, and the published schedule has version 2 for this window" in res.output
+    assert res.output.rstrip().endswith("Result: 1 difference found (the DIFF lines above)")
+
+
+def test_rules_this_software_does_not_have_end_the_audit_with_the_reason(platform, run_audit):
+    platform.payload["rules_version"] = 7
+    res = run_audit()
+    assert res.exit_code == 1 and "The audit cannot run: the platform scored this window with rules version 7" in res.output
+    assert "update racksdock-subnet" in res.output and "Traceback" not in res.output and "Result:" not in res.output
 
 
 def test_a_node_the_public_listing_does_not_have_is_named(platform, run_audit):
