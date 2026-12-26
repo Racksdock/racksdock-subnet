@@ -1,0 +1,1016 @@
+{
+ "rules_version": 2,
+ "params": {
+  "w_a": 0.5,
+  "w_p": 0.2,
+  "w_r": 0.3,
+  "perf_floor": 0.9,
+  "strike_decay_days": 30,
+  "exclusion_strikes": 3.0,
+  "maintenance_hours": 4,
+  "maintenance_hours_30d": 8,
+  "maintenance_notice_hours": 24
+ },
+ "cases": [
+  {
+   "name": "rented, idle, failed and too slow",
+   "snapshot": {
+    "schema": "racksdock.scoring-snapshot.v1",
+    "window_start": "2026-10-20T10:48:00+00:00",
+    "window_end": "2026-10-20T12:00:00+00:00",
+    "tempo_s": 4320.0,
+    "utilization_7d": 0.0,
+    "rules_version": 2,
+    "next_rules": null,
+    "inputs": [
+     {
+      "node_id": "a",
+      "hotkey": "hk1",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "b",
+      "hotkey": "hk2",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 30.0,
+      "minutes_available": 42.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "c",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.93,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 0.0,
+      "minutes_available": 72.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "d",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 0.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "e",
+      "hotkey": "hk4",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.88,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     }
+    ]
+   },
+   "result": {
+    "burn": 0.0,
+    "hotkey_weights": {
+     "hk1": 0.41501104,
+     "hk2": 0.33774834,
+     "hk3": 0.24724062
+    },
+    "scored": [
+     "a",
+     "b",
+     "c"
+    ],
+    "scores": {
+     "a": 0.94,
+     "b": 0.765,
+     "c": 0.56
+    }
+   }
+  },
+  {
+   "name": "every gate, the container tier, maintenance and high utilization",
+   "snapshot": {
+    "schema": "racksdock.scoring-snapshot.v1",
+    "window_start": "2026-10-20T10:48:00+00:00",
+    "window_end": "2026-10-20T12:00:00+00:00",
+    "tempo_s": 4320.0,
+    "utilization_7d": 0.65,
+    "rules_version": 2,
+    "next_rules": null,
+    "inputs": [
+     {
+      "node_id": "container",
+      "hotkey": "hk1",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 1.0,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "container"
+     },
+     {
+      "node_id": "maintenance",
+      "hotkey": "hk1",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.95,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 0.0,
+      "minutes_available": 42.0,
+      "minutes_failed": 30.0,
+      "minutes_maintenance": 30.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "two-strikes",
+      "hotkey": "hk2",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.9,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 36.0,
+      "minutes_available": 36.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 2.9,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "three-strikes",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 3.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "not-qualified",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": null,
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "attestation-failed",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": false,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "fault",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": true,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "same-gpus-twice",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": true,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "too-slow",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.8999,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "offline",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 0.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 72.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     }
+    ]
+   },
+   "result": {
+    "scores": {
+     "container": 0.5,
+     "maintenance": 0.525,
+     "two-strikes": 0.6125
+    },
+    "scored": [
+     "container",
+     "maintenance",
+     "two-strikes"
+    ],
+    "hotkey_weights": {
+     "hk1": 0.6259542,
+     "hk2": 0.3740458
+    },
+    "burn": 0.0
+   }
+  },
+  {
+   "name": "nobody passes the gate: everything burns",
+   "snapshot": {
+    "schema": "racksdock.scoring-snapshot.v1",
+    "window_start": "2026-10-20T10:48:00+00:00",
+    "window_end": "2026-10-20T12:00:00+00:00",
+    "tempo_s": 4320.0,
+    "utilization_7d": 0.0,
+    "rules_version": 2,
+    "next_rules": null,
+    "inputs": [
+     {
+      "node_id": "three-strikes",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 3.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "not-qualified",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": null,
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "attestation-failed",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": false,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "fault",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": true,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "same-gpus-twice",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": true,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "too-slow",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.8999,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 72.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 0.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     },
+     {
+      "node_id": "offline",
+      "hotkey": "hk3",
+      "qualified_at": "2026-10-19T00:00:00Z",
+      "qualification_outcome": "pass",
+      "perf": 0.97,
+      "last_attestation_ok": true,
+      "critical_fault": false,
+      "duplicate_dispute": false,
+      "minutes_rented": 0.0,
+      "minutes_available": 0.0,
+      "minutes_failed": 72.0,
+      "minutes_maintenance": 0.0,
+      "strikes": 0.0,
+      "canary_pass_rate_30d": 1.0,
+      "registered_block": 10,
+      "deployment": "vm"
+     }
+    ]
+   },
+   "result": {
+    "scores": {},
+    "scored": [],
+    "hotkey_weights": {},
+    "burn": 1.0
+   }
+  }
+ ],
+ "maintenance": [
+  {
+   "name": "offline inside the maintenance",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:12:00Z",
+      "ends_at": "2027-01-20T13:12:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 30.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "only the overlap of maintenance and outage",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:24:00Z",
+      "ends_at": "2027-01-20T12:36:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 12.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "online during the maintenance: nothing to excuse",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T13:00:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 0.0,
+   "minutes_available": 72.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "offline without maintenance",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 0.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "an end date without an announcement on record",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": "2099-01-01T00:00:00Z",
+    "maintenance": [],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 0.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "longer than 4 hours",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T16:00:01Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 0.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "exactly 4 hours, announced exactly 24 hours before",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T16:00:00Z",
+      "announced_at": "2027-01-19T12:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 30.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "announced less than 24 hours before",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T14:00:00Z",
+      "announced_at": "2027-01-19T12:00:01Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 0.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "8 hours of the last 30 days are used",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-05T00:00:00Z",
+      "ends_at": "2027-01-05T04:00:00Z",
+      "announced_at": "2027-01-03T00:00:00Z"
+     },
+     {
+      "starts_at": "2027-01-12T00:00:00Z",
+      "ends_at": "2027-01-12T04:00:00Z",
+      "announced_at": "2027-01-10T00:00:00Z"
+     },
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T13:00:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 0.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "7 hours of the last 30 days are used",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-05T00:00:00Z",
+      "ends_at": "2027-01-05T04:00:00Z",
+      "announced_at": "2027-01-03T00:00:00Z"
+     },
+     {
+      "starts_at": "2027-01-12T00:00:00Z",
+      "ends_at": "2027-01-12T03:00:00Z",
+      "announced_at": "2027-01-10T00:00:00Z"
+     },
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T13:00:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 30.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "a customer is renting for a part of it",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T13:00:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [
+    {
+     "lease_id": "l",
+     "instance_id": "i",
+     "node_id": "n",
+     "mode": "tenant",
+     "is_validator": false,
+     "created_at": "2027-01-20T11:00:00Z",
+     "active_at": "2027-01-20T11:00:00Z",
+     "released_at": "2027-01-20T12:30:00Z"
+    }
+   ],
+   "minutes_maintenance": 12.0,
+   "minutes_available": 30.0,
+   "minutes_rented": 12.0
+  },
+  {
+   "name": "a verification is not a customer",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:00:00Z",
+      "ends_at": "2027-01-20T13:00:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:12:00Z",
+      "ended_at": "2027-01-20T12:42:00Z"
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [
+    {
+     "lease_id": "l",
+     "instance_id": "i",
+     "node_id": "n",
+     "mode": "verify",
+     "is_validator": true,
+     "created_at": "2027-01-20T12:00:00Z",
+     "active_at": "2027-01-20T12:00:00Z",
+     "released_at": "2027-01-20T12:30:00Z"
+    }
+   ],
+   "minutes_maintenance": 30.0,
+   "minutes_available": 42.0,
+   "minutes_rented": 0.0
+  },
+  {
+   "name": "still offline when the window ends",
+   "window_start": "2027-01-20T12:00:00+00:00",
+   "window_end": "2027-01-20T13:12:00+00:00",
+   "node": {
+    "node_id": "n",
+    "miner_hotkey": "hk",
+    "status": "qualified",
+    "qualified_at": "2027-01-20T11:00:00Z",
+    "qualification": {
+     "outcome": "pass"
+    },
+    "perf": 1.0,
+    "registered_block": 10,
+    "registration": {
+     "deployment": "vm"
+    },
+    "maintenance_until": null,
+    "maintenance": [
+     {
+      "starts_at": "2027-01-20T12:36:00Z",
+      "ends_at": "2027-01-20T14:00:00Z",
+      "announced_at": "2027-01-19T10:00:00Z"
+     }
+    ],
+    "outages": [
+     {
+      "started_at": "2027-01-20T12:30:00Z",
+      "ended_at": null
+     }
+    ],
+    "offline_since": null
+   },
+   "leases": [],
+   "minutes_maintenance": 36.0,
+   "minutes_available": 30.0,
+   "minutes_rented": 0.0
+  }
+ ]
+}

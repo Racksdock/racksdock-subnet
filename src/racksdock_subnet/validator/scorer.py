@@ -21,6 +21,9 @@ class Params:
     perf_floor: float = 0.90
     strike_decay_days: float = 30
     exclusion_strikes: float = 3.0
+    maintenance_hours: float | None = None      # longest maintenance; None (version 1): no limits, and the whole window is excused
+    maintenance_hours_30d: float | None = None  # all maintenance in 30 days
+    maintenance_notice_hours: float | None = None  # from the announcement to the start
 
 
 @dataclass
@@ -36,7 +39,7 @@ class NodeInputs:
     minutes_rented: float          # validator-observed tenant-bound minutes
     minutes_available: float       # idle minutes covered by passed canaries / recent passed canary
     minutes_failed: float          # canary failed/refused, heartbeat lost
-    minutes_maintenance: float
+    minutes_maintenance: float     # excused by announced maintenance (maintenance.py)
     strikes: float                 # decayed active strike weight
     canary_pass_rate_30d: float
     registered_block: int

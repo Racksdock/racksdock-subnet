@@ -11,6 +11,17 @@ Changes to the RacksDock subnet software, newest first. A change of the scoring 
 - `racksdock-validator audit` shows the rules in force and the next ones, and reports a snapshot that does not follow the published schedule.
 - `tests/validator/vectors/rules_v1.json`: the test vectors of version 1 with their inputs, so that another implementation of the scorer can be checked against them. It replaces `tempo_basic.json`.
 
+### Scoring rules version 2, from 4 January 2027, 00:00 UTC
+
+- **Maintenance has limits.** At most 4 hours at a time and 8 hours in 30 days, announced at least 24 hours before the start, and not while a customer rents the server. An announcement outside the limits is refused and excuses nothing. See [Maintenance](README.md#maintenance).
+- **Only real maintenance minutes are excused:** the minutes the server is offline inside the announced time. Under version 1 the whole tempo was excused until the announced end, so a server that was online for 2 of 72 minutes could keep the full idle score with an end date in 2099.
+- The limits also apply to an announcement made before 4 January when the maintenance ends on or after that date.
+- `tests/validator/vectors/rules_v2.json`: the test vectors of version 2, with the counting of the maintenance minutes.
+
 ### What validators have to do
 
-Update once and start the validator again ([how](README.md#quick-start-for-validators)). An older copy keeps working under version 1, but it cannot see a new version coming.
+Update and start the validator again **before 4 January 2027** ([how](README.md#quick-start-for-validators)). A validator without version 2 sets no weights from that date on. An older copy from before the rule versions cannot see a new version coming.
+
+### What miners have to do
+
+Announce maintenance at least 24 hours before it starts, for at most 4 hours.

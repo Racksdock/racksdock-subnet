@@ -64,7 +64,8 @@ class Platform:
 
 
 @pytest.fixture
-def platform():
+def platform(monkeypatch):
+    monkeypatch.setattr(rules, "SCHEDULE", rules.SCHEDULE[:1])  # the tests add their own next version where they need one
     return Platform()
 
 
@@ -204,3 +205,21 @@ def test_the_report_object_carries_what_the_text_shows(platform, tmp_path):
     assert report.records == {"nodes": 3, "leases": 0, "canary": 0, "inrental": 0, "probe": 0} and len(report.rebuilt_inputs) == 3
     assert format_audit(report).splitlines()[0] == "RacksDock validator audit"
     assert asyncio.run(v.audit()) == []
+
+
+def test_the_maintenance_minutes_are_rebuilt_from_the_public_announcements(run_audit, platform, monkeypatch):
+    """Version 2 in force: the node's page lists its announcements, so an auditor counts the same minutes; one the page does not have is named."""
+    v2 = rules.Rules(version=2, params=Params(maintenance_hours=4, maintenance_hours_30d=8, maintenance_notice_hours=24), change="limits",
+                     starts_at=dt.datetime(2026, 12, 1, tzinfo=dt.UTC))
+    monkeypatch.setattr(rules, "SCHEDULE", (rules.SCHEDULE[0], v2))
+    platform.nodes[VM].update(outages=[{"started_at": "2026-12-08T13:50:00Z", "ended_at": "2026-12-08T14:00:00Z"}],
+                              maintenance=[{"starts_at": "2026-12-08T13:52:00Z", "ends_at": "2026-12-08T15:00:00Z", "announced_at": "2026-12-07T10:00:00Z"}])
+    platform.payload.update(rules.rules_fields(dt.datetime.fromisoformat(START)))
+    platform.payload["inputs"] = [asdict(i) for i in rebuild_inputs(platform.public, platform.payload)]
+    platform.rounds[0]["hotkey_weights"] = score_snapshot(platform.payload).hotkey_weights
+    res = run_audit()
+    assert res.exit_code == 0 and _row(res.output, "rules  ")[1].startswith("version 2")
+    assert _row(res.output, "a1a1a1a1a1a1  5CypdvKG  vm")[3:7] == ["0.0", "11.0", "10.0", "8.0"]
+    platform.nodes[VM]["maintenance"] = []
+    res = run_audit()
+    assert res.exit_code == 1 and _row(res.output, "a1a1a1a1a1a1  5CypdvKG  vm")[-1] == "DIFF: minutes_maintenance"

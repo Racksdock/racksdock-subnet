@@ -52,6 +52,7 @@ def rebuild_inputs(fetch_json, payload: dict) -> list[NodeInputs]:
         verification[row["node_id"]] = v
         nodes.append({"node_id": row["node_id"], "miner_hotkey": v.get("miner_hotkey"), "status": v.get("status"), "qualified_at": v.get("qualified_at"),
                       "qualification": v.get("qualification"), "perf": v.get("perf"), "critical_fault": v.get("critical_fault"), "maintenance_until": v.get("maintenance_until"),
+                      "maintenance": v.get("maintenance") or [],
                       "registered_block": v.get("registered_block"), "registration": {"deployment": v.get("deployment")}, "host_connected": v.get("host_connected"),
                       "offline_since": v.get("offline_since"), "outages": v.get("outages") or []})
     leases = fetch_json("/v1/leases", {"since": window_start.isoformat()})["leases"]

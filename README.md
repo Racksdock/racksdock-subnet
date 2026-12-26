@@ -153,7 +153,7 @@ S = (w_A × A + w_P × P + w_R × R) × tier
 
 | Term | Meaning | Weight |
 |---|---|---|
-| `A` availability | (rented minutes + available minutes) ÷ (tempo minutes − announced maintenance minutes), at most 1 | `w_A` = 0.50 |
+| `A` availability | (rented minutes + available minutes) ÷ (tempo minutes − excused [maintenance](#maintenance) minutes), at most 1 | `w_A` = 0.50 |
 | `P` performance | (performance score − 0.90) ÷ 0.10, between 0 and 1 | `w_P` = 0.20 |
 | `R` rented | rented minutes ÷ tempo minutes | `w_R` = 0.30 |
 | `tier` | 1.0 for `vm` and `dual` nodes, 0.5 for `container` nodes | |
@@ -164,13 +164,32 @@ S = (w_A × A + w_P × P + w_R × R) × tier
 
 The scorer is a pure function in [`scorer.py`](src/racksdock_subnet/validator/scorer.py). Every validator gets the same signed inputs, so every validator computes the same weights. `tests/validator/vectors/` holds the test vectors that every implementation must reproduce.
 
+### Maintenance
+
+A provider announces planned downtime with `racksdock-miner maintenance`. From rules version 2 on (4 January 2027), these limits apply:
+
+| Limit | Value |
+|---|---|
+| Longest maintenance | 4 hours |
+| All maintenance in 30 days | 8 hours |
+| Announced before it starts | At least 24 hours |
+| While a customer rents the server | Not possible |
+
+- Only the minutes in which the server is really offline, inside an allowed maintenance, are taken out of the availability term. Minutes offline before the start or after the end count as downtime.
+- The server can be rented until the maintenance starts. A customer who is inside at that time goes first: no minute of the rental is excused.
+- A tempo in which the server is offline from start to end has no attested availability, so it is not scored, with or without maintenance.
+- The platform refuses an announcement outside the limits, and every validator checks the limits again from the public announcements on the node's verification page.
+
+Under version 1, an announcement excused the whole tempo until its end time, and there was no limit.
+
 ### Rule versions
 
-The scoring rules have a version number. The rules described above are version 1.
+The scoring rules have a version number. The rules in force until 4 January 2027 are version 1.
 
 | Version | In force | Change |
 |---|---|---|
 | 1 | From the start of the subnet | The gate and the score described above |
+| 2 | 4 January 2027, 00:00 UTC | [Maintenance](#maintenance) has limits, and only its offline minutes are excused. Nothing else changes |
 
 - A change of the rules is a new version with a start date. It is published here and in the [changelog](CHANGELOG.md) before that date, and the platform announces it in every signed snapshot.
 - All validators switch in the same window: the first one that starts on or after the start date. Time before the start date is never scored with the new rules.
@@ -204,7 +223,7 @@ RACKSDOCK_WALLET_NAME=<coldkey> RACKSDOCK_WALLET_HOTKEY=<hotkey> \
 
 The verifier then takes over: admission first, then qualification. The node's page on the console shows each step as it runs. When qualification passes, the node is listed and starts to earn.
 
-`racksdock-miner run` keeps the node and the hotkey registered, and `racksdock-miner maintenance --starts ... --ends ...` announces planned downtime so that it does not count against availability.
+`racksdock-miner run` keeps the node and the hotkey registered, and `racksdock-miner maintenance --starts ... --ends ...` announces planned downtime, at least 24 hours before it starts and for at most 4 hours ([the limits](#maintenance)).
 
 ## Quick start for validators
 

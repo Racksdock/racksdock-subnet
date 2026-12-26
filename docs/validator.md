@@ -10,6 +10,7 @@ The validator neuron (docs/03, docs/04). It never trusts the platform's verdicts
 - `inrental.py`: 10-minute attestation + allowlisted health challenges and reachability probes for tenant instances.
 - `scorer.py`: `score_tempo(inputs, now, tempo_minutes, params, utilization)`, the only scoring implementation.
 - `rules.py`: the versions of the scoring rules with their start dates. `tests/validator/vectors/rules_v<N>.json` holds the test vectors of each version, which every fork must reproduce.
+- `maintenance.py`: the limits of announced maintenance, and the minutes it excuses.
 - `neuron.py`: the verifier loop. `validator.py`: the validator. `cli.py`: `racksdock-validator verify | run | audit | all-in-one | enroll | qualify | canary | score`.
 
 Modes: `RACKSDOCK_CHAIN=subtensor|mock` (`mock` is a JSON file, for tests and local runs).
@@ -63,7 +64,8 @@ changes. The platform builds a snapshot with the version in force when the windo
 1. Give `Params` a new field whose default keeps the rules as they were. The defaults are version 1.
 2. Add a version to `SCHEDULE` that sets the field, with a start date that leaves validators time to update. A window is scored
    with the version in force when it starts, so new rules never count time from before their start date.
-3. Add `tests/validator/vectors/rules_v<N>.json`. The tests ask for one file per version.
+3. Add `tests/validator/vectors/rules_v<N>.json`. The tests ask for one file per version. `rules_v2.json` also has cases for the
+   counting of maintenance minutes, because version 2 changed that and not the formula.
 4. List the change in `CHANGELOG.md` and in the table in the README.
 
 A published version is never edited: `test_rules.py` compares each one with its vectors.

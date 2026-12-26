@@ -22,7 +22,13 @@ V2 = rules.Rules(version=2, params=Params(w_a=0.1, w_p=0.1, w_r=0.8, strike_deca
 
 @pytest.fixture
 def two_versions(monkeypatch):
-    monkeypatch.setattr(rules, "SCHEDULE", (*rules.SCHEDULE, V2))
+    monkeypatch.setattr(rules, "SCHEDULE", (rules.SCHEDULE[0], V2))
+
+
+@pytest.fixture
+def one_version(monkeypatch):
+    """Software from before version 2 was published."""
+    monkeypatch.setattr(rules, "SCHEDULE", rules.SCHEDULE[:1])
 
 
 def node(node_id, hotkey, rented, available):
@@ -132,7 +138,7 @@ def test_validators_with_the_new_version_all_switch_in_the_same_window(two_versi
     assert "has scoring rules up to version 2" in caplog.text and "rules version 2" in caplog.text and "WARNING" not in caplog.text
 
 
-def test_a_validator_without_the_new_version_is_warned_before_the_start_date(tmp_path, caplog):
+def test_a_validator_without_the_new_version_is_warned_before_the_start_date(one_version, tmp_path, caplog):
     """This software has version 1 only. While version 1 is in force it keeps setting weights, and every round says what is coming."""
     coming = {"version": 2, "starts_at": SWITCH.isoformat(), "change": "rented time counts more"}
     v = _validator(tmp_path, snapshot(SWITCH - dt.timedelta(days=1), next_rules=coming))
@@ -142,7 +148,7 @@ def test_a_validator_without_the_new_version_is_warned_before_the_start_date(tmp
     assert _weights(v) == {"5Fm1": 0.5882, "5Fm2": 0.4118}  # 1.0 against 0.7
 
 
-def test_a_validator_without_the_new_version_sets_no_weights_after_the_start_date(tmp_path, caplog):
+def test_a_validator_without_the_new_version_sets_no_weights_after_the_start_date(one_version, tmp_path, caplog):
     """Weights from old rules would differ from everybody else's. It sets none, and the log says what to do."""
     v = _validator(tmp_path, snapshot(SWITCH, rules_version=2))
     with caplog.at_level(logging.INFO):

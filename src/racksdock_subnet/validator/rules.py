@@ -31,6 +31,8 @@ class Rules:
 
 SCHEDULE: tuple[Rules, ...] = (
     Rules(version=1, params=Params(), change="the first version"),
+    Rules(version=2, params=Params(maintenance_hours=4, maintenance_hours_30d=8, maintenance_notice_hours=24), starts_at=dt.datetime(2027, 1, 4, tzinfo=dt.UTC),
+          change="maintenance has limits (4 h at a time, 8 h in 30 days, announced 24 h before, not during a rental), and only its offline minutes are excused"),
 )
 
 
